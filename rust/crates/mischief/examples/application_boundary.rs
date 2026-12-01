@@ -1,6 +1,4 @@
-#[cfg(feature = "std")]
-use mischief::IDiagnosis;
-use mischief::{IntoMischief, Result, WrapErr, bail, ensure};
+use mischief::{IDiagnosis, IntoMischief, Result, WrapErr, bail, ensure};
 
 fn parse_port(input: &str) -> Result<u16> {
     ensure!(
@@ -32,6 +30,7 @@ fn load_mode(mode: &str) -> Result<&'static str> {
 
 fn main() -> Result<()> {
     let missing = parse_port("").expect_err("empty input should fail");
+    assert_eq!(missing.error().description(), "port is missing");
     #[cfg(feature = "std")]
     assert_eq!(missing.error().code(), Some("E_PORT_MISSING"));
 

@@ -12,22 +12,22 @@ color = []
 hyperlink = []
 pretty = []
 textwrap = ["dep:terminal_size", "arbor/textwrap"]
-textwrap-full = ["textwrap", "arbor/textwrap-full"]
+textwrap-full = ["arbor/textwrap-full", "textwrap"]
 textwrap-hyphenation = [
-  "textwrap",
   "arbor/textwrap-hyphenation",
   "pretty",
-]
-textwrap-smawk = ["textwrap", "arbor/textwrap-smawk", "pretty"]
-textwrap-unicode-linebreak = [
   "textwrap",
+]
+textwrap-smawk = ["arbor/textwrap-smawk", "pretty", "textwrap"]
+textwrap-unicode-linebreak = [
   "arbor/textwrap-unicode-linebreak",
   "pretty",
+  "textwrap",
 ]
 textwrap-unicode-width = [
-  "textwrap",
   "arbor/textwrap-unicode-width",
   "pretty",
+  "textwrap",
 ]
 
 [dependencies]

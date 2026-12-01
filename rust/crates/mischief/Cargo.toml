@@ -20,15 +20,15 @@ textwrap = [
   "mischief-render/textwrap",
   "std",
 ]
-textwrap-full = ["textwrap", "mischief-render/textwrap-full"]
+textwrap-full = ["mischief-render/textwrap-full", "textwrap"]
 textwrap-hyphenation = [
-  "textwrap",
   "mischief-render/textwrap-hyphenation",
   "pretty",
+  "textwrap",
 ]
-textwrap-smawk = ["textwrap", "mischief-render/textwrap-smawk", "pretty"]
-textwrap-unicode-linebreak = ["textwrap", "mischief-render/textwrap-unicode-linebreak", "pretty"]
-textwrap-unicode-width = ["textwrap", "mischief-render/textwrap-unicode-width", "pretty"]
+textwrap-smawk = ["mischief-render/textwrap-smawk", "pretty", "textwrap"]
+textwrap-unicode-linebreak = ["mischief-render/textwrap-unicode-linebreak", "pretty", "textwrap"]
+textwrap-unicode-width = ["mischief-render/textwrap-unicode-width", "pretty", "textwrap"]
 
 [dependencies]
 mischief-api.workspace = true

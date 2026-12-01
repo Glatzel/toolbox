@@ -1,36 +1,27 @@
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use syn::parse::Result;
-use syn::{DeriveInput, Fields, Index, Member};
+use syn::{DeriveInput, Index, LitStr, Member};
 
 use super::attrs::{
     DiagnosisAttributes, FieldRoles, SourceKind, Transparent, option_literal, parse_field_roles,
 };
 use super::description_template::{DescriptionTemplate, parse_description_template};
 use super::shared::{
-    DiagnosisMethods, code_field_expression, description_field_expression,
+    DiagnosisMethods, code_builder_step, code_field_expression, description_field_expression,
     diagnosis_source_builder, error_source_expression, foreign_error_source_expression,
     foreign_source_builder, generate_display_body_impl, generate_display_impl, generate_error_impl,
-    generate_from_impl, generate_idiagnosis_impl, generate_into_report_impl, is_option,
+    generate_from_impl, generate_idiagnosis_impl, generate_into_report_impl, is_infallible,
+    is_option,
 };
 use crate::facade_path;
 
 pub(crate) fn derive_struct_idiagnosis(
     input: &DeriveInput,
     config: DiagnosisAttributes,
-    input_fields: &Fields,
+    input_fields: &syn::Fields,
 ) -> Result<TokenStream2> {
-    let fields = match input_fields {
-        Fields::Named(fields) => &fields.named,
-        Fields::Unnamed(fields) => &fields.unnamed,
-        _ => {
-            return Err(syn::Error::new_spanned(
-                &input.ident,
-                "IDiagnosis can only be derived for structs with named or tuple fields",
-            ));
-        }
-    };
-    let field_refs: Vec<&syn::Field> = fields.iter().collect();
+    let field_refs: Vec<&syn::Field> = input_fields.iter().collect();
     let roles = parse_field_roles(&field_refs)?;
     if let Some(transparent) = config.transparent {
         return derive_transparent_struct(input, config, transparent, &field_refs, roles);
@@ -45,15 +36,15 @@ pub(crate) fn derive_struct_idiagnosis(
             ));
         }
     }
-    if description_field.is_some() && config.description.is_some() {
+    if let (Some(field), Some(_)) = (description_field, &config.description) {
         return Err(syn::Error::new(
-            description_field.expect("description field marker").span,
+            field.span,
             "`description` field marker cannot be combined with a `description` attribute",
         ));
     }
-    if code_field.is_some() && config.code.is_some() {
+    if let (Some(field), Some(_)) = (code_field, &config.code) {
         return Err(syn::Error::new(
-            code_field.expect("code field marker").span,
+            field.span,
             "`code` field marker cannot be combined with a `code` attribute",
         ));
     }
@@ -83,17 +74,18 @@ pub(crate) fn derive_struct_idiagnosis(
     let resolved_facade = facade_path();
     let facade = &resolved_facade.path;
     let code = code_field.map_or_else(
-        || option_literal(config.code),
+        || option_literal(config.code.clone()),
         |field| {
             let field_type = &field_refs[field.index].ty;
             let field = field_access(&field_refs, field.index);
             code_field_expression(field_type, quote! { &#field })
         },
     );
-    let help = option_literal(config.help);
-    let url = option_literal(config.url);
+    let help = option_literal(config.help.clone());
+    let url = option_literal(config.url.clone());
     let severity = config
         .severity
+        .as_ref()
         .map_or_else(|| quote! { None }, |severity| quote! { Some(#severity) });
     let source = match roles.source {
         Some(source) if source.kind == SourceKind::Foreign => quote! { None },
@@ -179,47 +171,99 @@ pub(crate) fn derive_struct_idiagnosis(
     if let Some(from) = from {
         expanded.extend(from);
     }
-    let description_update = description_template.as_ref().and_then(|template| {
-        template
-            .needs_formatting()
-            .then(|| format_description_expression(template, &field_refs))
-    });
-    let report_expression = if let Some(source) = roles.source {
-        let field = field_refs[source.index];
+    let report_expression = if let Some(source) = roles.source.filter(|source| {
+        source.kind == SourceKind::Foreign && is_infallible(&field_refs[source.index].ty)
+    }) {
         let source_pattern = field_pattern(&field_refs, source.index);
-        let builder_expression = match source.kind {
-            SourceKind::Diagnosis => diagnosis_source_builder(&field.ty, quote! { source }),
-            SourceKind::Foreign => foreign_source_builder(&field.ty, quote! { source }),
-        };
-        let description_update = description_update.as_ref().map_or_else(
-            || quote! {},
-            |formatted| {
-                quote! {
-                    let builder = builder.description(#formatted);
-                }
-            },
-        );
         quote! {
-            #description_update
             match self {
-                #source_pattern => {
-                    #facade::Report::new((#builder_expression).build())
-                }
+                #source_pattern => match source {}
             }
         }
     } else {
-        let description_update = description_update.as_ref().map_or_else(
+        let mut needs_alloc = false;
+        let description_init = if let Some(field) = description_field {
+            needs_alloc = true;
+            let access = field_access(&field_refs, field.index);
+            quote! { alloc::string::ToString::to_string(::core::convert::AsRef::<str>::as_ref(&#access)) }
+        } else {
+            let template = description_template.as_ref().expect("description template");
+            if template.needs_formatting() {
+                needs_alloc = true;
+                format_description_expression(template, &field_refs)
+            } else {
+                let literal = template.raw();
+                quote! { #literal }
+            }
+        };
+        let static_code = if code_field.is_none() {
+            config
+                .code
+                .as_ref()
+                .map_or_else(|| quote! {}, |value| quote! { .code(#value) })
+        } else {
+            quote! {}
+        };
+        let static_severity = config
+            .severity
+            .as_ref()
+            .map_or_else(|| quote! {}, |value| quote! { .severity(#value) });
+        let static_help = config
+            .help
+            .as_ref()
+            .map_or_else(|| quote! {}, |value| quote! { .help(#value) });
+        let static_url = config
+            .url
+            .as_ref()
+            .map_or_else(|| quote! {}, |value| quote! { .url(#value) });
+        let code_step = code_field.map_or_else(
             || quote! {},
-            |formatted| {
-                quote! {
-                    let builder = builder.description(#formatted);
-                }
+            |field| {
+                let access = field_access(&field_refs, field.index);
+                code_builder_step(&field_refs[field.index].ty, quote! { #access })
             },
         );
-        quote! {{
-            #description_update
-            #facade::Report::new(builder.build())
-        }}
+        let alloc_import = if needs_alloc {
+            quote! { extern crate alloc; }
+        } else {
+            quote! {}
+        };
+
+        if let Some(source) = roles.source {
+            let field = field_refs[source.index];
+            let source_pattern = field_pattern(&field_refs, source.index);
+            let builder_expression = match source.kind {
+                SourceKind::Diagnosis => {
+                    diagnosis_source_builder(facade, &field.ty, quote! { source })
+                }
+                SourceKind::Foreign => foreign_source_builder(&field.ty, quote! { source }),
+            };
+            quote! {{
+                #alloc_import
+                let builder = #facade::MischiefError::builder(#description_init)
+                    #static_code
+                    #static_severity
+                    #static_help
+                    #static_url;
+                #code_step
+                match self {
+                    #source_pattern => {
+                        #facade::Report::new((#builder_expression).build())
+                    }
+                }
+            }}
+        } else {
+            quote! {{
+                #alloc_import
+                let builder = #facade::MischiefError::builder(#description_init)
+                    #static_code
+                    #static_severity
+                    #static_help
+                    #static_url;
+                #code_step
+                #facade::Report::new(builder.build())
+            }}
+        }
     };
     if resolved_facade.supports_report {
         expanded.extend(generate_into_report_impl(input, facade, report_expression));
@@ -350,15 +394,13 @@ fn derive_transparent_struct(
             "`transparent` cannot be combined with diagnostic metadata",
         ));
     }
-    if transparent == Transparent::Foreign && config.description.is_none() {
-        return Err(syn::Error::new_spanned(
-            &input.ident,
-            "`transparent(foreign)` requires a description",
-        ));
-    }
 
     let foreign_description = if transparent == Transparent::Foreign {
-        Some(struct_description_template(&config, fields, input)?)
+        config
+            .description
+            .as_ref()
+            .map(|description| parse_description_template(description, fields))
+            .transpose()?
     } else {
         None
     };
@@ -412,15 +454,13 @@ fn derive_transparent_struct(
             },
         },
         Transparent::Foreign => {
-            let description = foreign_description
-                .as_ref()
-                .expect("foreign transparency requires a description");
-            let description_literal = description.raw();
+            let description_literal = foreign_description.as_ref().map_or_else(
+                || LitStr::new(&input.ident.to_string(), input.ident.span()),
+                |description| description.raw().clone(),
+            );
             DiagnosisMethods {
                 description: quote! { #description_literal },
-                fmt_description: description
-                    .needs_formatting()
-                    .then(|| write_description_expression(description, fields)),
+                fmt_description: Some(quote! { ::core::fmt::Display::fmt(&#inner, f) }),
                 source: quote! { None },
                 code: option_literal(config.code.clone()),
                 severity: config
@@ -454,11 +494,17 @@ fn derive_transparent_struct(
 
     let report_expression = match transparent {
         Transparent::Diagnosis => quote! {
-            #facade::Report::new(copy_diagnosis(&#inner))
+            #facade::Report::new(#facade::MischiefError::from_diagnosis(&#inner))
         },
-        Transparent::Foreign => quote! {
-            #facade::Report::new(#facade::MischiefError::from_error(#inner))
-        },
+        Transparent::Foreign => {
+            if is_infallible(&field.ty) {
+                quote! { match #inner {} }
+            } else {
+                quote! {
+                    #facade::Report::new(#facade::MischiefError::from_error(#inner))
+                }
+            }
+        }
     };
     if resolved_facade.supports_report {
         expanded.extend(generate_into_report_impl(input, facade, report_expression));

@@ -14,7 +14,7 @@ use super::description_template::{
     DescriptionTemplate, parse_default_description_template, parse_description_template,
 };
 use super::shared::{
-    DiagnosisMethods, code_field_expression, description_field_expression,
+    DiagnosisMethods, code_builder_step, code_field_expression, description_field_expression,
     diagnosis_source_builder, error_source_expression, foreign_error_source_expression,
     foreign_source_builder, generate_display_body_impl, generate_error_impl, generate_from_impl,
     generate_idiagnosis_impl, generate_into_report_impl, is_infallible, is_option,
@@ -57,6 +57,7 @@ pub(crate) fn derive_enum_idiagnosis(
     let mut arms = Vec::with_capacity(data.variants.len());
     let mut from_impls = Vec::new();
     let mut from_types = HashMap::new();
+    let mut report_needs_alloc = false;
     for variant in &data.variants {
         let (config, forward) = parse_diagnosis_attributes(&variant.attrs, true, false, true)?;
         let fields: Vec<&Field> = variant.fields.iter().collect();
@@ -217,7 +218,7 @@ pub(crate) fn derive_enum_idiagnosis(
                 },
                 report: match transparent {
                     Transparent::Diagnosis => quote! {
-                        #facade::Report::new(copy_diagnosis(&#binding))
+                        #facade::Report::new(#facade::MischiefError::from_diagnosis(&#binding))
                     },
                     Transparent::Foreign => {
                         if is_infallible(&fields[0].ty) {
@@ -250,6 +251,24 @@ pub(crate) fn derive_enum_idiagnosis(
                     "`display` requires a static description for every variant",
                 ));
             }
+            if let Some(source) = roles.source {
+                return Err(syn::Error::new(
+                    source._span,
+                    "`forward` cannot be combined with `source`",
+                ));
+            }
+            if let Some(description) = roles.description {
+                return Err(syn::Error::new(
+                    description.span,
+                    "`forward` cannot be combined with a `description` field marker",
+                ));
+            }
+            if let Some(code) = roles.code {
+                return Err(syn::Error::new(
+                    code.span,
+                    "`forward` cannot be combined with a `code` field marker",
+                ));
+            }
             let binding = &bindings[0].binding;
             arms.push(EnumArm {
                 pattern,
@@ -274,7 +293,7 @@ pub(crate) fn derive_enum_idiagnosis(
                 },
                 error_source: quote! { None },
                 report: quote! {
-                    #facade::Report::new(copy_diagnosis(&#binding))
+                    #facade::Report::new(#facade::MischiefError::from_diagnosis(&#binding))
                 },
                 code: quote! {
                     {
@@ -417,19 +436,68 @@ pub(crate) fn derive_enum_idiagnosis(
             .or(defaults.severity.as_ref())
             .map_or_else(|| quote! { None }, |severity| quote! { Some(#severity) });
 
-        let report = if template
-            .as_ref()
-            .is_some_and(DescriptionTemplate::needs_formatting)
-        {
-            let template = template.as_ref().expect("description template");
-            let formatted = format_description_expression(&template, &bindings);
-            let builder = quote! {
-                let builder = builder.description(#formatted);
+        let report = if let Some(source) = roles.source.filter(|source| {
+            source.kind == SourceKind::Foreign && is_infallible(&fields[source.index].ty)
+        }) {
+            let binding = &bindings[source.index].binding;
+            quote! { match #binding {} }
+        } else {
+            let description_init = if let Some(field) = roles.description {
+                report_needs_alloc = true;
+                let binding = &bindings[field.index].binding;
+                quote! { alloc::string::ToString::to_string(::core::convert::AsRef::<str>::as_ref(&#binding)) }
+            } else {
+                let template = template.as_ref().expect("description template");
+                if template.needs_formatting() {
+                    report_needs_alloc = true;
+                    format_description_expression(template, &bindings)
+                } else {
+                    let literal = template.raw();
+                    quote! { #literal }
+                }
             };
+            let static_code = if roles.code.is_none() {
+                config
+                    .code
+                    .as_ref()
+                    .or(defaults.code.as_ref())
+                    .map_or_else(|| quote! {}, |value| quote! { .code(#value) })
+            } else {
+                quote! {}
+            };
+            let static_severity = config
+                .severity
+                .as_ref()
+                .or(defaults.severity.as_ref())
+                .map_or_else(|| quote! {}, |value| quote! { .severity(#value) });
+            let static_help = config
+                .help
+                .as_ref()
+                .or(defaults.help.as_ref())
+                .map_or_else(|| quote! {}, |value| quote! { .help(#value) });
+            let static_url = config
+                .url
+                .as_ref()
+                .or(defaults.url.as_ref())
+                .map_or_else(|| quote! {}, |value| quote! { .url(#value) });
+            let code_step = roles.code.map_or_else(
+                || quote! {},
+                |code| {
+                    let field = fields[code.index];
+                    let binding = &bindings[code.index].binding;
+                    code_builder_step(&field.ty, quote! { #binding })
+                },
+            );
+
             roles.source.map_or_else(
                 || {
                     quote! {{
-                        #builder
+                        let builder = #facade::MischiefError::builder(#description_init)
+                            #static_code
+                            #static_severity
+                            #static_help
+                            #static_url;
+                        #code_step
                         #facade::Report::new(builder.build())
                     }}
                 },
@@ -438,35 +506,21 @@ pub(crate) fn derive_enum_idiagnosis(
                     let binding = &bindings[source.index].binding;
                     let builder_expression = match source.kind {
                         SourceKind::Diagnosis => {
-                            diagnosis_source_builder(&field.ty, quote! { #binding })
+                            diagnosis_source_builder(facade, &field.ty, quote! { #binding })
                         }
                         SourceKind::Foreign => {
                             foreign_source_builder(&field.ty, quote! { #binding })
                         }
                     };
                     quote! {{
-                        #builder
+                        let builder = #facade::MischiefError::builder(#description_init)
+                            #static_code
+                            #static_severity
+                            #static_help
+                            #static_url;
+                        #code_step
                         #facade::Report::new((#builder_expression).build())
                     }}
-                },
-            )
-        } else {
-            roles.source.map_or_else(
-                || quote! { #facade::Report::new(builder.build()) },
-                |source| {
-                    let field = fields[source.index];
-                    let binding = &bindings[source.index].binding;
-                    let builder_expression = match source.kind {
-                        SourceKind::Diagnosis => {
-                            diagnosis_source_builder(&field.ty, quote! { #binding })
-                        }
-                        SourceKind::Foreign => {
-                            foreign_source_builder(&field.ty, quote! { #binding })
-                        }
-                    };
-                    quote! {
-                        #facade::Report::new((#builder_expression).build())
-                    }
                 },
             )
         };
@@ -613,10 +667,16 @@ pub(crate) fn derive_enum_idiagnosis(
         })
         .collect();
     if resolved_facade.supports_report {
+        let alloc_import = if report_needs_alloc {
+            quote! { extern crate alloc; }
+        } else {
+            quote! {}
+        };
         expanded.extend(generate_into_report_impl(
             input,
             facade,
             quote! {
+                #alloc_import
                 match self {
                     #(#report_arms),*
                 }

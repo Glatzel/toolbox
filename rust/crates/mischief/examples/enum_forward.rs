@@ -17,9 +17,12 @@ fn main() {
     let error = ApplicationError::Diagnostic(diagnosis);
 
     assert_eq!(error.description(), "database unavailable");
-    assert_eq!(error.code(), Some("E_DATABASE"));
-    assert_eq!(error.severity(), Some(Severity::Error));
-    assert_eq!(error.help(), Some("start the database"));
+    #[cfg(feature = "std")]
+    {
+        assert_eq!(error.code(), Some("E_DATABASE"));
+        assert_eq!(error.severity(), Some(Severity::Error));
+        assert_eq!(error.help(), Some("start the database"));
+    }
     assert!(error.source().is_none());
     support::print_diagnosis("forwarded diagnostic", &error);
 }

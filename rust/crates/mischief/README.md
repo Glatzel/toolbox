@@ -45,7 +45,7 @@ the `macros` feature.
 ## Derived diagnoses
 
 `#[derive(IDiagnosis)]` implements structured diagnostics for named-field
-structs, tuple structs, and enums, and adds an inherent `into_report()` method.
+structs, tuple structs, unit structs, and enums, and adds an inherent `into_report()` method.
 Add `#[diagnosis(display)]` to generate `Display`, and `#[diagnosis(error)]` to
 generate `core::error::Error`. The `error` flag requires `Debug` and `Display`.
 
@@ -106,7 +106,7 @@ fn main() {
     let report = error.into_report();
     assert_eq!(report.error().code(), Some("E_LOAD"));
     assert_eq!(
-        report.error().source().and_then(IDiagnosis::description),
+        report.error().source().map(IDiagnosis::description),
         Some("permission denied")
     );
 }
@@ -270,10 +270,11 @@ cargo run -p mischief --example enum_transparent
 | `backtrace` | Adds debug-build backtraces; implies `std`. |
 | `textwrap-*` | Selects text-wrapping backend behavior. |
 
-Without `std`, `Report` prints descriptions only. The facade requires `alloc`;
-`mischief-api` provides the library-facing `alloc`-compatible diagnostic API,
-and the lower-level `mischief-core` crate exposes `alloc` as an optional
-feature.
+Without `std`, `Report` prints descriptions only, and `MischiefError` stores only
+`description` and `source` (omitting `code`, `severity`, `help`, and `url` to
+reduce memory usage). The facade requires `alloc`; `mischief-api` provides the
+library-facing `alloc`-compatible diagnostic API, and the lower-level
+`mischief-core` crate exposes `alloc` as an optional feature.
 
 ## Crate Layers
 

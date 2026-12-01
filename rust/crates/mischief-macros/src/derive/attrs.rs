@@ -114,7 +114,10 @@ pub(crate) fn parse_diagnosis_attributes(
                         ));
                     }
                     if !content.is_empty() {
-                        return Err(content.error("unexpected transparent argument"));
+                        content.parse::<Token![,]>()?;
+                        if !content.is_empty() {
+                            return Err(content.error("unexpected transparent argument"));
+                        }
                     }
                     Transparent::Foreign
                 } else {
@@ -229,7 +232,7 @@ pub(crate) fn parse_field_roles(fields: &[&Field]) -> Result<FieldRoles> {
                     if roles.description.is_some() {
                         return Err(meta.error("duplicate `description` field marker"));
                     }
-                    if !meta.input.is_empty() {
+                    if meta.input.peek(Token![=]) || meta.input.peek(syn::token::Paren) {
                         return Err(
                             meta.error("`description` field marker does not accept a value")
                         );
@@ -243,7 +246,7 @@ pub(crate) fn parse_field_roles(fields: &[&Field]) -> Result<FieldRoles> {
                     if roles.code.is_some() {
                         return Err(meta.error("duplicate `code` field marker"));
                     }
-                    if !meta.input.is_empty() {
+                    if meta.input.peek(Token![=]) || meta.input.peek(syn::token::Paren) {
                         return Err(meta.error("`code` field marker does not accept a value"));
                     }
                     roles.code = Some(FieldMarker {

@@ -74,7 +74,7 @@ impl Default for MischiefIndent {
                 other: "│   ".red().to_string(),
             },
             all(feature = "color", not(feature = "pretty")) => Self {
-                root_first: "x".red().to_string(),
+                root_first: "x ".red().to_string(),
                 root_other: "| ".red().to_string(),
                 top_middle_first: "|-- ".red().to_string(),
                 bottom_first: "`-- ".red().to_string(),
@@ -249,7 +249,7 @@ impl ITheme for MischiefTheme {
 ///
 /// The renderer converts a diagnosis chain into a hierarchical tree
 /// representation using the `arbor` crate.
-pub struct RenderBundle<'a, D, I, T> {
+pub struct RenderBundle<'a, D: ?Sized, I, T> {
     /// The diagnosis being rendered.
     pub diagnosis: &'a D,
 
@@ -264,60 +264,74 @@ pub struct RenderBundle<'a, D, I, T> {
     pub width: usize,
 }
 
-impl<D: IDiagnosis, I: IIndent, T: ITheme> RenderBundle<'_, D, I, T> {
+impl<D: IDiagnosis + ?Sized, I: IIndent, T: ITheme> RenderBundle<'_, D, I, T> {
     /// Formats a single diagnosis entry as a styled string.
     ///
     /// The output may include severity labels, error codes, hyperlinks,
     /// descriptions, and optional help messages depending on the
     /// metadata provided by the diagnosis.
     pub fn render(&self, diagnosis: &dyn IDiagnosis, theme: &T) -> String {
-        use core::fmt::Write;
-
         let mut buffer = String::new();
         let severity_color = theme.severity_style(diagnosis.severity());
 
         if let Some(s) = diagnosis.severity() {
-            Self::apply_style(&mut buffer, &(s).to_string(), severity_color).unwrap();
+            let _ = Self::apply_style(&mut buffer, s.as_str(), severity_color);
         }
 
         if let Some(s) = diagnosis.code() {
-            Self::apply_style(&mut buffer, &format!("[{s}]"), severity_color).unwrap();
+            let _ = Self::apply_code_style(&mut buffer, s, severity_color);
         }
 
         if let Some(s) = diagnosis.url() {
-            Self::apply_hyperlink_style(&mut buffer, s, "(link)", theme.hyperlink_style()).unwrap();
+            let _ = Self::apply_hyperlink_style(&mut buffer, s, "(link)", theme.hyperlink_style());
         }
 
         if diagnosis.severity().is_some() || diagnosis.code().is_some() || diagnosis.url().is_some()
         {
-            buffer.write_str(": ").unwrap();
+            let _ = buffer.write_str(": ");
         }
 
-        let description = format!("{}", DescriptionDisplay(diagnosis));
-        Self::apply_style(&mut buffer, &description, theme.description_style()).unwrap();
+        let _ = Self::apply_style(
+            &mut buffer,
+            &DescriptionDisplay(diagnosis),
+            theme.description_style(),
+        );
 
         if let Some(s) = diagnosis.help() {
-            writeln!(buffer).unwrap();
-            Self::apply_style(&mut buffer, "help: ", theme.help_style().0.as_ref()).unwrap();
-            Self::apply_style(&mut buffer, s, theme.help_style().1.as_ref()).unwrap();
+            let _ = writeln!(buffer);
+            let _ = Self::apply_style(&mut buffer, "help: ", theme.help_style().0.as_ref());
+            let _ = Self::apply_style(&mut buffer, s, theme.help_style().1.as_ref());
         }
 
         buffer
     }
 
-    /// Applies a text style to a string and writes it into the buffer.
+    /// Applies a text style to a displayable value and writes it into the
+    /// buffer.
     fn apply_style(
         buffer: &mut String,
-        text: &str,
+        text: &(impl fmt::Display + ?Sized),
         style: Option<&owo_colors::Style>,
     ) -> core::fmt::Result {
-        use core::fmt::Write;
-
         if let Some(style) = style {
-            use owo_colors::OwoColorize;
-            buffer.write_str(&text.style(*style).to_string())
+            write!(buffer, "{}", text.style(*style))
         } else {
-            buffer.write_str(text)
+            write!(buffer, "{text}")
+        }
+    }
+
+    /// Applies a text style to a bracketed error code and writes it into the
+    /// buffer.
+    fn apply_code_style(
+        buffer: &mut String,
+        code: &str,
+        style: Option<&owo_colors::Style>,
+    ) -> core::fmt::Result {
+        if let Some(style) = style {
+            let bracketed = format!("[{code}]");
+            write!(buffer, "{}", bracketed.style(*style))
+        } else {
+            write!(buffer, "[{code}]")
         }
     }
 
@@ -332,18 +346,15 @@ impl<D: IDiagnosis, I: IIndent, T: ITheme> RenderBundle<'_, D, I, T> {
         style: &(Option<Style>, HyperlinkFormat),
     ) -> core::fmt::Result {
         match style {
-            (Some(s), HyperlinkFormat::Link) => buffer.write_str(
-                &format!("\x1b]8;;{hyperlink}\x1b\\{text}\x1b]8;;\x1b\\")
-                    .style(*s)
-                    .to_string(),
-            ),
-            (Some(s), HyperlinkFormat::Plain) => {
-                buffer.write_str(&format!("<{}>", hyperlink.style(*s)))
+            (Some(s), HyperlinkFormat::Link) => {
+                let osc = format!("\x1b]8;;{hyperlink}\x1b\\{text}\x1b]8;;\x1b\\");
+                write!(buffer, "{}", osc.style(*s))
             }
+            (Some(s), HyperlinkFormat::Plain) => write!(buffer, "<{}>", hyperlink.style(*s)),
             (None, HyperlinkFormat::Link) => {
-                buffer.write_str(&format!("\x1b]8;;{hyperlink}\x1b\\{text}\x1b]8;;\x1b\\"))
+                write!(buffer, "\x1b]8;;{hyperlink}\x1b\\{text}\x1b]8;;\x1b\\")
             }
-            (None, HyperlinkFormat::Plain) => buffer.write_str(&format!("<{hyperlink}>")),
+            (None, HyperlinkFormat::Plain) => write!(buffer, "<{hyperlink}>"),
         }
     }
 }
@@ -398,12 +409,17 @@ pub fn render_backtrace(
 
     let width =
         terminal_size::terminal_size().map_or(80, |(terminal_size::Width(w), _)| w as usize);
-    let left = (width - title.len()) / 2;
-    let right = width - title.len() - left;
+    let padding = width.saturating_sub(title.len());
+    let left = padding / 2;
+    let right = padding - left;
 
-    let indent = cfg_select! {
+    let indent: &'static str = cfg_select! {
         feature = "pretty" => "╰─",
-        _ => "`-".to_string(),
+        _ => "`-",
+    };
+    let rule_char: &'static str = cfg_select! {
+        feature = "pretty" => "═",
+        _ => "=",
     };
 
     cfg_select! {
@@ -413,9 +429,13 @@ pub fn render_backtrace(
             writeln!(
                 f,
                 "{}{}{}",
-                "═".repeat(left).fg::<owo_colors::colors::BrightBlack>(),
+                rule_char
+                    .repeat(left)
+                    .fg::<owo_colors::colors::BrightBlack>(),
                 title.bold(),
-                "═".repeat(right).fg::<owo_colors::colors::BrightBlack>(),
+                rule_char
+                    .repeat(right)
+                    .fg::<owo_colors::colors::BrightBlack>(),
             )?;
 
             // write frames
@@ -440,7 +460,13 @@ pub fn render_backtrace(
             }
         }
         _ => {
-            writeln!(f, "{}{}{}", "═".repeat(left), title, "═".repeat(right),)?;
+            writeln!(
+                f,
+                "{}{}{}",
+                rule_char.repeat(left),
+                title,
+                rule_char.repeat(right),
+            )?;
 
             // write frames
             for (idx, frame) in backtrace.frames().iter().enumerate() {
@@ -504,5 +530,25 @@ mod tests {
 
         assert!(rendered.contains("formatted description"));
         assert!(!rendered.contains("borrowed description"));
+    }
+
+    #[test]
+    fn default_indent_root_first_has_trailing_space() {
+        let indent = MischiefIndent::default();
+        assert!(indent.root_first.contains("x "));
+    }
+
+    #[test]
+    fn render_diagnosis_works_with_dyn_trait_reference() {
+        let diagnosis: &dyn IDiagnosis = &FormattedDiagnosis;
+        let mut out = String::new();
+        struct DynRenderer<'a>(&'a dyn IDiagnosis);
+        impl fmt::Display for DynRenderer<'_> {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                render_diagnosis(&self.0, f)
+            }
+        }
+        write!(out, "{}", DynRenderer(diagnosis)).unwrap();
+        assert!(out.contains("formatted description"));
     }
 }

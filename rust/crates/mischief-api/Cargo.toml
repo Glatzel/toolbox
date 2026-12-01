@@ -6,7 +6,7 @@ rust-version.workspace = true
 
 [features]
 default = []
-std = []
+std = ["mischief-core/std"]
 
 [dependencies]
 mischief-core = { workspace = true, features = ["alloc"] }

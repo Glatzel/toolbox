@@ -12,14 +12,14 @@ library-owned error type over exposing application rendering policy.
 
 ## Choose the Public Boundary
 
-- Default to a public enum implementing `IDiagnosis` when callers may match or
-  inspect failures.
+- Default to a public enum implementing `IDiagnosis` (from `mischief-api`)
+  when callers may match or inspect failures.
 - Use `MischiefError` when the library needs a dynamic diagnostic payload at an
   internal or application-facing boundary.
 - Use `Report` only when an opaque, preformatted error container is intentional.
   `Report` does not implement `Error`.
-- The `IDiagnosis` derive generates only `IDiagnosis`. Implement `Error`
-  manually if the library promises `core::error::Error`.
+- Add `#[diagnosis(display, error)]` when the library promises
+  `core::error::Error` and `Display`.
 
 Keep terminal rendering, colors, hyperlinks, and application-specific advice in
 the application. Stable diagnostic codes, descriptions, and source chains belong
@@ -29,14 +29,17 @@ in the library API.
 
 | Need | Configuration |
 | --- | --- |
-| `no_std` with allocation | `mischief` with `default-features = false` |
+| Library diagnostic traits & derive (`no_std` + `alloc`) | `mischief-api` |
+| `no_std` with allocation (facade) | `mischief` with `default-features = false` |
 | Core types without allocation | Depend on `mischief-core` with `default-features = false` |
-| `mischief!` or `IDiagnosis` derive | Enable `macros` |
+| `mischief!` macro | Enable `macros` on `mischief` |
 | Verbose renderer | Enable `std` |
 | Color, hyperlinks, Unicode trees, wrapping | Enable `fancy` |
 
-`bail!` and `ensure!` remain available without the `macros` feature. Library
-code normally does not need `std`, `backtrace`, `fancy`, or text wrapping.
+`IDiagnosis` derive, `bail!`, and `ensure!` are always available without the
+`macros` feature. Library code normally does not need `std`, `backtrace`,
+`fancy`, or text wrapping; without `std`, `MischiefError` retains only
+`description` and `source` to reduce memory usage.
 
 ## Model Failures
 
@@ -58,9 +61,11 @@ pub enum ConfigError {
 }
 ```
 
-Use one `#[diagnosis(source)]` field per variant. Store an owned diagnostic or
-`MischiefError`; typed foreign-error sources are not supported by the derive.
-Convert foreign failures before storing them in the diagnostic field.
+Use one `#[diagnosis(source)]` (or `#[diagnosis(source(foreign))]` /
+`#[diagnosis(transparent(foreign))]`) field per variant when wrapping inner
+errors. Store an owned diagnostic or `MischiefError` for `#[diagnosis(source)]`,
+or a `Error + Send + Sync + 'static` type for `source(foreign)` /
+`transparent(foreign)`.
 
 Runnable example: `cargo run -p mischief --example library_boundary`.
 
@@ -70,7 +75,7 @@ Runnable example: `cargo run -p mischief --example library_boundary`.
 - Re-exporting renderer choices and application help text as stable library API.
 - Encoding programs, arbitrary paths, or mutable presentation decisions into
   diagnostic codes.
-- Enabling `macros` merely for `bail!` or `ensure!`.
+- Enabling `macros` merely for `IDiagnosis`, `bail!`, or `ensure!`.
 
 ## Quick Reference
 
@@ -79,5 +84,5 @@ Runnable example: `cargo run -p mischief --example library_boundary`.
 | Caller can match failures | Public diagnostic enum |
 | Dynamic internal context | `MischiefError` |
 | Opaque error boundary | `Report` |
-| Standard error trait | Implement `Error` manually |
+| Standard error trait | `#[diagnosis(display, error)]` |
 | One source per variant | `#[diagnosis(source)]` |

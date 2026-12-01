@@ -8,10 +8,10 @@ use crate::{DescriptionDisplay, IDiagnosis};
 /// by successive calls to [`IDiagnosis::source`].
 ///
 /// The resulting iterator represents the full causal chain of the
-/// diagnosis, ordered from the outermost diagnosisto the deepest
+/// diagnosis, ordered from the outermost diagnosis to the deepest
 /// underlying source.
 fn chain(diagnosis: &impl crate::IDiagnosis) -> impl Iterator<Item = &dyn crate::IDiagnosis> {
-    core::iter::successors(Some(diagnosis as &dyn crate::IDiagnosis), |r| r.source())
+    core::iter::successors(Some(diagnosis as &dyn crate::IDiagnosis), |r| (*r).source())
 }
 
 /// Renders a diagnosis chain in a simple textual format.

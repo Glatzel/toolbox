@@ -1,4 +1,4 @@
-use core::fmt::{Debug, Display};
+use core::fmt::Display;
 
 /// Trait representing structured diagnosis information.
 ///
@@ -12,7 +12,7 @@ use core::fmt::{Debug, Display};
 /// structured information for formatting or analysis.
 ///
 /// The trait is intentionally minimal and does not prescribe how
-/// diagnosiss are rendered. Higher-level utilities may use this
+/// diagnoses are rendered. Higher-level utilities may use this
 /// information to construct formatted reports, diagnosis trees,
 /// or machine-readable outputs.
 pub trait IDiagnosis {
@@ -35,7 +35,7 @@ pub trait IDiagnosis {
 
     /// Returns the underlying cause of this diagnosis, if any.
     ///
-    /// This allows diagnosiss to form a causal chain where each
+    /// This allows diagnoses to form a causal chain where each
     /// diagnosis describes a higher-level context around a more
     /// fundamental failure.
     ///
@@ -82,6 +82,43 @@ pub trait IDiagnosis {
     // fn labels<'a>(&'a self) -> Option<&'a str>;
 }
 
+impl<T: IDiagnosis + ?Sized> IDiagnosis for &T {
+    fn description(&self) -> &str { (**self).description() }
+
+    fn fmt_description(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        (**self).fmt_description(f)
+    }
+
+    fn source(&self) -> Option<&dyn IDiagnosis> { (**self).source() }
+
+    fn code(&self) -> Option<&str> { (**self).code() }
+
+    fn severity(&self) -> Option<Severity> { (**self).severity() }
+
+    fn help(&self) -> Option<&str> { (**self).help() }
+
+    fn url(&self) -> Option<&str> { (**self).url() }
+}
+
+#[cfg(feature = "alloc")]
+impl<T: IDiagnosis + ?Sized> IDiagnosis for alloc::boxed::Box<T> {
+    fn description(&self) -> &str { (**self).description() }
+
+    fn fmt_description(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        (**self).fmt_description(f)
+    }
+
+    fn source(&self) -> Option<&dyn IDiagnosis> { (**self).source() }
+
+    fn code(&self) -> Option<&str> { (**self).code() }
+
+    fn severity(&self) -> Option<Severity> { (**self).severity() }
+
+    fn help(&self) -> Option<&str> { (**self).help() }
+
+    fn url(&self) -> Option<&str> { (**self).url() }
+}
+
 /// Adapts a diagnosis to [`Display`] using its formatted description.
 ///
 /// This adapter renders [`IDiagnosis::fmt_description`] without allocating.
@@ -104,7 +141,7 @@ impl Display for DescriptionDisplay<'_> {
 pub enum Severity {
     /// Informational guidance or suggestions that may help the user.
     ///
-    /// Advice diagnosiss do not indicate a problem but may
+    /// Advice diagnoses do not indicate a problem but may
     /// provide useful recommendations.
     Advice,
 
@@ -122,13 +159,20 @@ pub enum Severity {
     Error,
 }
 
+impl Severity {
+    /// Returns the human-readable label for this severity level.
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+            Self::Advice => "Advice",
+            Self::Warning => "Warning",
+            Self::Error => "Error",
+        }
+    }
+}
+
 impl Display for Severity {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Self::Advice => write!(f, "Advice"),
-            Self::Warning => write!(f, "Warning"),
-            Self::Error => write!(f, "Error"),
-        }
+        f.write_str(self.as_str())
     }
 }
 
@@ -165,6 +209,30 @@ mod tests {
 
         assert_eq!(
             DescriptionDisplay(&diagnosis).to_string(),
+            "formatted description"
+        );
+    }
+
+    #[test]
+    fn reference_forwards_idiagnosis() {
+        let diagnosis = FormattedDiagnosis;
+        let reference = &diagnosis;
+
+        assert_eq!(reference.description(), "borrowed description");
+        assert_eq!(
+            DescriptionDisplay(&reference).to_string(),
+            "formatted description"
+        );
+    }
+
+    #[cfg(feature = "alloc")]
+    #[test]
+    fn box_forwards_idiagnosis() {
+        let boxed = alloc::boxed::Box::new(FormattedDiagnosis);
+
+        assert_eq!(boxed.description(), "borrowed description");
+        assert_eq!(
+            DescriptionDisplay(&boxed).to_string(),
             "formatted description"
         );
     }

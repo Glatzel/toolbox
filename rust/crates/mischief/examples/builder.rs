@@ -11,6 +11,7 @@ fn main() {
     let report = result.expect_err("the result should be an error");
 
     assert_eq!(report.error().description(), "load config");
+    #[cfg(feature = "std")]
     assert_eq!(
         report.error().source().and_then(|source| source.code()),
         Some("E_PARSE")

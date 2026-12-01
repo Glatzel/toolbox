@@ -41,6 +41,7 @@ fn main() {
     assert_eq!(inner.to_string(), "inner failure");
     let report = inner.into_report();
     assert_eq!(report.error().description(), "inner failure");
+    #[cfg(feature = "std")]
     assert_eq!(report.error().severity(), Some(Severity::Warning));
     eprintln!("{report}");
 

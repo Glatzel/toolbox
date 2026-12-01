@@ -1,3 +1,4 @@
+#[cfg(feature = "std")]
 use mischief::render::*;
 use mischief::{IntoMischief, WrapErr, mischief};
 
@@ -173,4 +174,27 @@ fn report_ok() -> mischief::Result<()> {
         .wrap_err("Second error")
         .wrap_err_with(|| "Third error")?;
     Ok(())
+}
+
+#[test]
+fn wrap_err_supports_strings_and_chained_reports() {
+    use mischief::IDiagnosis;
+
+    let leaf = mischief!("leaf");
+    let wrapper = mischief!("outer", source = mischief!("mid"));
+    let combined = Err::<(), _>(leaf)
+        .wrap_err(wrapper)
+        .wrap_err(String::from("top string"))
+        .wrap_err("top static")
+        .expect_err("should be error");
+
+    assert_eq!(combined.error().description(), "top static");
+    let first = combined.error().source().expect("top string");
+    assert_eq!(first.description(), "top string");
+    let second = first.source().expect("outer");
+    assert_eq!(second.description(), "outer");
+    let third = second.source().expect("mid");
+    assert_eq!(third.description(), "mid");
+    let fourth = third.source().expect("leaf");
+    assert_eq!(fourth.description(), "leaf");
 }

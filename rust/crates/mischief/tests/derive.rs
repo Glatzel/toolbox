@@ -518,7 +518,14 @@ fn into_report_preserves_metadata_and_sources() {
     }
     .into_report();
     assert_eq!(report.error().description(), "report outer");
-    assert_eq!(report.error().code(), Some("E_REPORT_OUTER"));
+    assert_eq!(
+        report.error().code(),
+        if cfg!(feature = "std") {
+            Some("E_REPORT_OUTER")
+        } else {
+            None
+        }
+    );
     assert_eq!(
         report.error().source().map(IDiagnosis::description),
         Some("report inner")
@@ -660,7 +667,14 @@ fn derives_enum_variants_and_renders_with_simple_renderer() {
             .build(),
     );
     assert_eq!(forwarded.description(), "forwarded");
-    assert_eq!(forwarded.code(), Some("E_FORWARDED"));
+    assert_eq!(
+        forwarded.code(),
+        if cfg!(feature = "std") {
+            Some("E_FORWARDED")
+        } else {
+            None
+        }
+    );
 }
 
 #[test]
@@ -804,4 +818,77 @@ impl<D: IDiagnosis> core::fmt::Display for SimpleRenderer<'_, D> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         mischief_core::render_diagnosis(self.0, f)
     }
+}
+
+#[derive(Debug, IDiagnosis)]
+#[diagnosis(display, error, description = "unit struct", code = "E_UNIT")]
+struct UnitStructError;
+
+#[derive(Debug, IDiagnosis)]
+#[diagnosis(display, error)]
+struct OrderedFieldError(#[diagnosis(description, from)] String);
+
+#[derive(Debug, IDiagnosis)]
+#[diagnosis(display, error, transparent(foreign))]
+struct TransparentForeignStruct(std::io::Error);
+
+#[derive(Debug, IDiagnosis)]
+#[diagnosis(
+    display,
+    error,
+    description = "described foreign",
+    transparent(foreign)
+)]
+struct DescribedTransparentForeignStruct(std::io::Error);
+
+#[derive(Debug, IDiagnosis)]
+#[diagnosis(display, error, description = "boxed source")]
+struct BoxedSourceError {
+    #[diagnosis(source)]
+    source: Box<InnerError>,
+}
+
+#[test]
+fn derives_unit_struct_and_ordered_field_and_transparent_foreign_struct() {
+    let unit = UnitStructError;
+    assert_eq!(unit.description(), "unit struct");
+    assert_eq!(unit.code(), Some("E_UNIT"));
+    assert_eq!(unit.to_string(), "unit struct");
+    assert_eq!(unit.into_report().error().description(), "unit struct");
+
+    let ordered = OrderedFieldError::from(String::from("ordered message"));
+    assert_eq!(ordered.description(), "ordered message");
+    assert_eq!(ordered.to_string(), "ordered message");
+
+    let foreign = TransparentForeignStruct(std::io::Error::other("io failure"));
+    assert_eq!(foreign.description(), "TransparentForeignStruct");
+    assert_eq!(foreign.to_string(), "io failure");
+    assert_eq!(
+        format!("{}", mischief::DescriptionDisplay(&foreign)),
+        "io failure"
+    );
+    assert!(core::error::Error::source(&foreign).is_none());
+    let report = foreign.into_report();
+    assert_eq!(report.error().description(), "io failure");
+    assert!(report.downcast_ref::<std::io::Error>().is_some());
+
+    let described = DescribedTransparentForeignStruct(std::io::Error::other("described io"));
+    assert_eq!(described.description(), "described foreign");
+    assert_eq!(
+        format!("{}", mischief::DescriptionDisplay(&described)),
+        "described io"
+    );
+
+    let boxed = BoxedSourceError {
+        source: Box::new(InnerError::Inner),
+    };
+    assert_eq!(boxed.source().map(IDiagnosis::description), Some("inner"));
+    assert_eq!(
+        boxed
+            .into_report()
+            .error()
+            .source()
+            .map(IDiagnosis::description),
+        Some("inner")
+    );
 }

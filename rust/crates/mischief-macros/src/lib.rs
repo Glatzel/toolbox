@@ -121,20 +121,20 @@ pub fn ensure(input: TokenStream) -> TokenStream { expand_ensure(input.into()).i
 fn expand_mischief(input: TokenStream2) -> TokenStream2 {
     match syn::parse2::<MischiefErrorInput>(input) {
         Ok(input) => {
-            let facade = facade_path();
-            expand_error(&input, &facade.path)
+            let facade = report_facade_path();
+            expand_error(&input, &facade)
         }
         Err(error) => error.to_compile_error(),
     }
 }
 
 fn expand_bail(input: TokenStream2) -> TokenStream2 {
-    let facade = facade_path();
+    let facade = report_facade_path();
     let parsed_input = match syn::parse2::<MischiefErrorInput>(input) {
         Ok(input) => input,
         Err(error) => return error.to_compile_error(),
     };
-    let error = expand_error(&parsed_input, &facade.path);
+    let error = expand_error(&parsed_input, &facade);
     quote! {
         return ::core::result::Result::Err(#error)
     }
@@ -155,13 +155,13 @@ impl Parse for EnsureInput {
 }
 
 fn expand_ensure(input: TokenStream2) -> TokenStream2 {
-    let facade = facade_path();
+    let facade = report_facade_path();
     let parsed_input = match syn::parse2::<EnsureInput>(input) {
         Ok(input) => input,
         Err(error) => return error.to_compile_error(),
     };
     let condition = parsed_input.condition;
-    let error = expand_error(&parsed_input.error, &facade.path);
+    let error = expand_error(&parsed_input.error, &facade);
     quote! {
         if !(#condition) {
             return ::core::result::Result::Err(#error);
@@ -201,16 +201,35 @@ fn expand_error(input: &MischiefErrorInput, facade: &TokenStream2) -> TokenStrea
         },
     );
 
-    quote! {
-        {
-            extern crate alloc;
-            use core::fmt::Write as _;
+    let needs_formatting =
+        !description_args.is_empty() || description_lit.value().contains(['{', '}']);
+    if needs_formatting {
+        let format_call = if description_args.is_empty() {
+            quote! { alloc::format!(#description_lit) }
+        } else {
+            quote! { alloc::format!(#description_lit, #description_args) }
+        };
+        quote! {
+            {
+                extern crate alloc;
 
-            let mut description = alloc::string::String::new();
-            write!(description, #description_lit, #description_args).unwrap();
+                let description = #format_call;
 
+                #facade::Report::new(
+                    #facade::MischiefError::builder(description)
+                        #code
+                        #severity
+                        #help
+                        #url
+                        #source
+                        .build()
+                )
+            }
+        }
+    } else {
+        quote! {
             #facade::Report::new(
-                #facade::MischiefError::builder(description)
+                #facade::MischiefError::builder(#description_lit)
                     #code
                     #severity
                     #help
@@ -219,6 +238,17 @@ fn expand_error(input: &MischiefErrorInput, facade: &TokenStream2) -> TokenStrea
                     .build()
             )
         }
+    }
+}
+
+fn report_facade_path() -> TokenStream2 {
+    match crate_name("mischief") {
+        Ok(FoundCrate::Itself) => quote!(::mischief),
+        Ok(FoundCrate::Name(name)) => {
+            let name = Ident::new(&name, Span::call_site());
+            quote!(::#name)
+        }
+        Err(_) => quote!(::mischief),
     }
 }
 
@@ -943,5 +973,59 @@ mod tests {
         .expect("derive input should parse");
 
         assert_snapshot!(expand_idiagnosis(input).to_string());
+    }
+
+    #[test]
+    fn mischief_static_literal_expansion_avoids_alloc() {
+        let input: TokenStream = r#""plain static", code = "E200""#
+            .parse()
+            .expect("macro input should parse");
+
+        let expanded = expand_mischief(input).to_string();
+        assert!(!expanded.contains("unwrap"));
+        assert!(!expanded.contains("format"));
+        assert!(expanded.contains("builder (\"plain static\")"));
+    }
+
+    #[test]
+    fn idiagnosis_unit_struct_expansion() {
+        let input: TokenStream = r#"
+            #[diagnosis(display, error, description = "unit struct")]
+            struct UnitError;
+        "#
+        .parse()
+        .expect("derive input should parse");
+
+        let expanded = expand_idiagnosis(input).to_string();
+        assert!(expanded.contains("impl :: mischief :: IDiagnosis for UnitError"));
+        assert!(expanded.contains("impl :: core :: fmt :: Display for UnitError"));
+        assert!(expanded.contains("impl :: core :: error :: Error for UnitError"));
+    }
+
+    #[test]
+    fn idiagnosis_description_and_from_order_expansion() {
+        let input: TokenStream = r#"
+            #[diagnosis(display, error)]
+            struct OrderedField(#[diagnosis(description, from)] String);
+        "#
+        .parse()
+        .expect("derive input should parse");
+
+        let expanded = expand_idiagnosis(input).to_string();
+        assert!(expanded.contains("impl :: core :: convert :: From < String > for OrderedField"));
+    }
+
+    #[test]
+    fn idiagnosis_transparent_foreign_struct_forwards_fmt_description() {
+        let input: TokenStream = r#"
+            #[diagnosis(display, error, transparent(foreign))]
+            struct ForeignWrapper(IoError);
+        "#
+        .parse()
+        .expect("derive input should parse");
+
+        let expanded = expand_idiagnosis(input).to_string();
+        assert!(expanded.contains("fn fmt_description"));
+        assert!(expanded.contains(":: core :: fmt :: Display :: fmt (& self . 0 , f)"));
     }
 }

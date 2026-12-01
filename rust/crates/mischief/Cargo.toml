@@ -10,7 +10,7 @@ default = ["backtrace", "fancy", "macros", "mischief-render/arbor-default", "std
 backtrace = ["mischief-render/backtrace", "std"]
 fancy = ["color", "hyperlink", "pretty", "textwrap"]
 macros = []
-std = ["mischief-api/std", "mischief-render"]
+std = ["mischief-api/std", "mischief-core/std", "mischief-render"]
 
 color = ["mischief-render/color", "std"]
 hyperlink = ["mischief-render/hyperlink", "std"]
@@ -20,15 +20,15 @@ textwrap = [
   "mischief-render/textwrap",
   "std",
 ]
-textwrap-full = ["mischief-render/textwrap-full", "std"]
+textwrap-full = ["mischief-render/textwrap-full", "textwrap"]
 textwrap-hyphenation = [
   "mischief-render/textwrap-hyphenation",
   "pretty",
-  "std",
+  "textwrap",
 ]
-textwrap-smawk = ["mischief-render/textwrap-smawk", "pretty", "std"]
-textwrap-unicode-linebreak = ["mischief-render/textwrap-unicode-linebreak", "pretty", "std"]
-textwrap-unicode-width = ["mischief-render/textwrap-unicode-width", "pretty", "std"]
+textwrap-smawk = ["mischief-render/textwrap-smawk", "pretty", "textwrap"]
+textwrap-unicode-linebreak = ["mischief-render/textwrap-unicode-linebreak", "pretty", "textwrap"]
+textwrap-unicode-width = ["mischief-render/textwrap-unicode-width", "pretty", "textwrap"]
 
 [dependencies]
 mischief-api.workspace = true

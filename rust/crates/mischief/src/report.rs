@@ -1,8 +1,9 @@
 use core::error::Error;
 use core::fmt::{Debug, Display};
 extern crate alloc;
+use alloc::borrow::Cow;
 use alloc::boxed::Box;
-use alloc::string::ToString;
+use alloc::string::{String, ToString};
 
 use mischief_api::{IDiagnosis, IIntoDiagnosis, MischiefError};
 #[cfg(all(feature = "backtrace", debug_assertions))]
@@ -173,31 +174,45 @@ pub trait WrapErr<D, T> {
         F: FnOnce() -> D;
 }
 
-/// Internal helper used to attach contextual diagnosiss.
-fn wrap_inner<D>(e: Report, msg: D) -> Report
+/// Internal helper used to attach contextual diagnoses.
+fn wrap_inner<D>(mut e: Report, msg: D) -> Report
 where
     D: Display + 'static,
 {
-    let message: Box<dyn core::any::Any> = Box::new(msg);
-    match message.downcast::<Report>() {
-        Ok(report) => {
-            #[cfg(all(feature = "backtrace", debug_assertions))]
-            let ReportInner { error, .. } = *report.inner;
-            #[cfg(not(all(feature = "backtrace", debug_assertions)))]
-            let ReportInner { error } = *report.inner;
-            Report::new(error.with_source(e.inner.error))
-        }
-        Err(message) => {
-            let message = message
-                .downcast::<D>()
-                .expect("the original wrap message type should be preserved");
-            Report::new(
-                MischiefError::builder(message.to_string())
-                    .source(e.inner.error)
-                    .build(),
-            )
-        }
-    }
+    let mut msg = Some(msg);
+    let any: &mut dyn core::any::Any = &mut msg;
+
+    let placeholder = MischiefError::builder("");
+    let inner_error = core::mem::replace(&mut e.inner.error, placeholder.build());
+
+    let wrapped = if let Some(report) = any.downcast_mut::<Option<Report>>() {
+        let report = report
+            .take()
+            .expect("report wrap message should be present");
+        report.inner.error.append_source(inner_error)
+    } else if let Some(error) = any.downcast_mut::<Option<MischiefError>>() {
+        let error = error.take().expect("error wrap message should be present");
+        error.append_source(inner_error)
+    } else if let Some(text) = any.downcast_mut::<Option<&'static str>>() {
+        let text = text
+            .take()
+            .expect("static str wrap message should be present");
+        MischiefError::builder(text).source(inner_error).build()
+    } else if let Some(text) = any.downcast_mut::<Option<String>>() {
+        let text = text.take().expect("string wrap message should be present");
+        MischiefError::builder(text).source(inner_error).build()
+    } else if let Some(text) = any.downcast_mut::<Option<Cow<'static, str>>>() {
+        let text = text.take().expect("cow wrap message should be present");
+        MischiefError::builder(text).source(inner_error).build()
+    } else {
+        let message = msg.expect("original wrap message should be present");
+        MischiefError::builder(message.to_string())
+            .source(inner_error)
+            .build()
+    };
+
+    e.inner.error = wrapped;
+    e
 }
 
 impl<D, T> WrapErr<D, T> for Result<T, Report>

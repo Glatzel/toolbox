@@ -7,6 +7,8 @@ fn validate(value: bool) -> Result<()> {
 
 fn main() {
     let report = mischief!("connect to {}", "db", code = "E_CONNECT", help = "retry");
+    assert_eq!(report.error().description(), "connect to db");
+    #[cfg(feature = "std")]
     assert_eq!(report.error().code(), Some("E_CONNECT"));
     assert!(validate(false).is_err());
     eprintln!("{report}");

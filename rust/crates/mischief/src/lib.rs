@@ -19,6 +19,7 @@
 //! let report = result.expect_err("the result should be an error");
 //!
 //! assert_eq!(report.error().description(), "load config");
+//! #[cfg(feature = "std")]
 //! assert_eq!(
 //!     report.error().source().and_then(|source| source.code()),
 //!     Some("E_PARSE")
@@ -36,6 +37,8 @@
 //! use mischief::{IDiagnosis, Result, ensure, mischief};
 //!
 //! let report = mischief!("connect to {}", "db", code = "E_CONNECT", help = "retry");
+//! assert_eq!(report.error().description(), "connect to db");
+//! #[cfg(feature = "std")]
 //! assert_eq!(report.error().code(), Some("E_CONNECT"));
 //!
 //! fn validate(ok: bool) -> Result<()> {
@@ -179,8 +182,10 @@
 //! | `textwrap-*` | Selects text-wrapping backend behavior. |
 //!
 //! Without `std`, [`Report`] uses the simple renderer and prints descriptions
-//! only. The facade always uses `alloc`; the lower-level `mischief-core` crate
-//! exposes `alloc` as an optional feature.
+//! only, and [`MischiefError`] stores only `description` and `source`
+//! (omitting `code`, `severity`, `help`, and `url` to reduce memory usage). The
+//! facade always uses `alloc`; the lower-level `mischief-core` crate exposes
+//! `alloc` as an optional feature.
 //!
 //! # Crate Layers
 //!
@@ -194,8 +199,6 @@
 //! - `mischief` re-exports the public API and selects the renderer by feature.
 #![allow(clippy::unwrap_used, reason = "This crate is for error handling.")]
 #![cfg_attr(not(feature = "std"), no_std)]
-// #![feature(specialization)]
-// #![allow(incomplete_features)]
 #[allow(
     unused_extern_crates,
     reason = "The self alias keeps generated macro paths valid when expanded in this crate."

@@ -82,21 +82,18 @@ impl UntilMode {
     #[inline(always)]
     pub fn split_str(self, input: &str, left: usize, length: usize) -> (&str, usize) {
         match self {
-            Self::Discard => match input.get(..left) {
-                Some(prefix) => (prefix, left + length),
-                None => invalid_split(),
-            },
+            Self::Discard => input
+                .get(..left)
+                .map_or_else(|| invalid_split(), |prefix| (prefix, left + length)),
             Self::KeepInOutput => {
                 let idx = left + length;
-                match input.get(..idx) {
-                    Some(prefix) => (prefix, idx),
-                    None => invalid_split(),
-                }
+                input
+                    .get(..idx)
+                    .map_or_else(|| invalid_split(), |prefix| (prefix, idx))
             }
-            Self::KeepInRest => match input.get(..left) {
-                Some(prefix) => (prefix, left),
-                None => invalid_split(),
-            },
+            Self::KeepInRest => input
+                .get(..left)
+                .map_or_else(|| invalid_split(), |prefix| (prefix, left)),
         }
     }
 }

@@ -25,10 +25,11 @@ impl IGlobalRule<true> for NmeaTxtLineCount {
             return Err(RuleError::from_static("missing line count"));
         };
         let rest = &input[c1 + 1..];
-        let s = match rest.as_bytes().iter().position(|&b| b == b',') {
-            Some(c2) => &rest[..c2],
-            None => rest,
-        };
+        let s = rest
+            .as_bytes()
+            .iter()
+            .position(|&b| b == b',')
+            .map_or(rest, |c2| &rest[..c2]);
         parse_u8_fast(s).map_err(|_| RuleError::from_static("invalid line count"))
     }
 }

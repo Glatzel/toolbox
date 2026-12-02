@@ -1,3 +1,5 @@
+#![allow(clippy::literal_string_with_formatting_args)]
+
 //! Error types produced by parsing rules.
 //!
 //! A rule that does not match produces a [`RuleError`]. When a rule is driven
@@ -18,18 +20,20 @@ use crate::text::{IRule, Verb};
 ///
 /// Boxed internally so `Result<T, RuleError>` stays small on the happy path.
 #[derive(Clone, PartialEq, Eq)]
-pub struct RuleError(Box<Cow<'static, str>>);
+pub struct RuleError(Box<str>);
 
 impl RuleError {
     /// Creates a new [`RuleError`] from any string-like reason.
     #[cold]
     #[inline(never)]
-    pub fn new(reason: impl Into<Cow<'static, str>>) -> Self { Self(Box::new(reason.into())) }
+    pub fn new(reason: impl Into<Cow<'static, str>>) -> Self {
+        Self(Box::from(reason.into().as_ref()))
+    }
 
     /// Creates a new [`RuleError`] from a static string slice.
     #[cold]
     #[inline(never)]
-    pub fn from_static(reason: &'static str) -> Self { Self(Box::new(Cow::Borrowed(reason))) }
+    pub fn from_static(reason: &'static str) -> Self { Self(Box::from(reason)) }
 
     /// Returns the human-readable reason the rule failed.
     #[inline]
@@ -195,7 +199,11 @@ mod tests {
 
     #[test]
     fn error_sizes_are_pointer_sized() {
-        assert_eq!(size_of::<RuleError>(), size_of::<usize>());
+        assert_eq!(size_of::<RuleError>(), 2 * size_of::<usize>());
         assert_eq!(size_of::<VerbError>(), size_of::<usize>());
+        assert_eq!(
+            size_of::<Result<(&str, usize), RuleError>>(),
+            3 * size_of::<usize>()
+        );
     }
 }

@@ -1,3 +1,5 @@
+#![allow(clippy::literal_string_with_formatting_args)]
+
 extern crate alloc;
 
 use alloc::boxed::Box;

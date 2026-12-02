@@ -87,7 +87,7 @@ impl<'a> StrParser<'a> {
     /// Returns a [`VerbError`] wrapping the rule's
     /// [`RuleError`](crate::error::RuleError) if `rule` does not match, leaving
     /// the cursor unchanged.
-    #[inline(always)]
+    #[inline]
     pub fn take<R, const IS_ASCII: bool>(&mut self, rule: &R) -> Result<R::Output<'a>, VerbError>
     where
         R: IFlowRule<IS_ASCII>,
@@ -115,7 +115,7 @@ impl<'a> StrParser<'a> {
     ///
     /// Returns a [`VerbError`] if `rule` does not match, leaving the cursor
     /// unchanged.
-    #[inline(always)]
+    #[inline]
     pub fn skip<R, const IS_ASCII: bool>(&mut self, rule: &R) -> Result<&mut Self, VerbError>
     where
         R: IFlowRule<IS_ASCII>,

@@ -79,14 +79,14 @@ impl<const N: usize> IFlowRule<true> for UntilOneInCharSet<'_, true, N, AsciiCha
     /// correspond to character-based matching.
     #[inline]
     fn apply<'a>(&self, input: &'a str) -> Result<(Self::Output<'a>, usize), RuleError> {
-        match input
+        input
             .as_bytes()
             .iter()
             .position(|&b| self.filter.contains_byte(b))
-        {
-            Some(i) => Ok(self.mode.split_str(input, i, 1)),
-            None => Err(RuleError::from_static("no match found")),
-        }
+            .map_or_else(
+                || Err(RuleError::from_static("no match found")),
+                |i| Ok(self.mode.split_str(input, i, 1)),
+            )
     }
 }
 

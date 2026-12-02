@@ -61,6 +61,12 @@ impl<const N: usize, F: ICharSetFilter<N>> IFlowRule<false> for UntilNotInCharSe
     }
 }
 
+#[cold]
+#[inline(never)]
+fn non_ascii_char_len(input: &str, idx: usize) -> usize {
+    input[idx..].chars().next().map_or(1, char::len_utf8)
+}
+
 impl<const N: usize> IFlowRule<true> for UntilNotInCharSet<'_, true, N, AsciiCharSetFilter<N>> {
     type Output<'a> = &'a str;
 
@@ -83,7 +89,7 @@ impl<const N: usize> IFlowRule<true> for UntilNotInCharSet<'_, true, N, AsciiCha
                 let ch_len = if b < 128 {
                     1
                 } else {
-                    input[i..].chars().next().map_or(1, char::len_utf8)
+                    non_ascii_char_len(input, i)
                 };
                 return Ok(self.mode.split_str(input, i, ch_len));
             }
@@ -116,7 +122,7 @@ impl<const N: usize> IFlowRule<true> for UntilNotInCharSet<'_, true, N, CharSetF
                 let ch_len = if b < 128 {
                     1
                 } else {
-                    input[i..].chars().next().map_or(1, char::len_utf8)
+                    non_ascii_char_len(input, i)
                 };
                 return Ok(self.mode.split_str(input, i, ch_len));
             }

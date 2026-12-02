@@ -68,36 +68,18 @@ impl<const N: usize> IFilter<&char> for CharSetFilter<N> {
 /// can be evaluated at compile time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AsciiCharSetFilter<const N: usize> {
-    table: [char; N],
     mask: u128,
-    min: u8,
-    span: u8,
-    is_contiguous: bool,
 }
 
 impl<const N: usize> AsciiCharSetFilter<N> {
-    /// Builds the filter, sorting `table` and computing its bitmask.
+    /// Builds the filter, computing its 128-bit ASCII bitmask.
     ///
     /// # Panics
     ///
     /// Panics if any character in `table` is not ASCII. When `table` is
     /// known at compile time (e.g. initializing a `const`), this becomes
     /// a compile error instead of a runtime panic.
-    pub const fn new(mut table: [char; N]) -> Self {
-        // Sort (same insertion sort as `CharSetFilter::new`).
-        let mut i = 1;
-        while i < N {
-            let key = table[i];
-            let key_val = key as u32;
-            let mut j = i;
-            while j > 0 && (table[j - 1] as u32) > key_val {
-                table[j] = table[j - 1];
-                j -= 1;
-            }
-            table[j] = key;
-            i += 1;
-        }
-
+    pub const fn new(table: [char; N]) -> Self {
         let mut mask: u128 = 0;
         let mut i = 0;
         while i < N {
@@ -110,23 +92,7 @@ impl<const N: usize> AsciiCharSetFilter<N> {
             i += 1;
         }
 
-        let (min, span, is_contiguous) = if mask == 0 {
-            (0, 0, false)
-        } else {
-            let min = mask.trailing_zeros() as u8;
-            let max = mask.ilog2() as u8;
-            let shifted = mask >> min;
-            let is_contiguous = (shifted & shifted.wrapping_add(1)) == 0;
-            (min, max - min, is_contiguous)
-        };
-
-        Self {
-            table,
-            mask,
-            min,
-            span,
-            is_contiguous,
-        }
+        Self { mask }
     }
 
     /// Tests whether byte `b` belongs to the set.
@@ -136,16 +102,12 @@ impl<const N: usize> AsciiCharSetFilter<N> {
     pub(crate) const fn contains_byte(&self, b: u8) -> bool {
         match N {
             0 => false,
-            1 => b == self.table[0] as u8,
-            2 => b == self.table[0] as u8 || b == self.table[1] as u8,
-            3 => b == self.table[0] as u8 || b == self.table[1] as u8 || b == self.table[2] as u8,
-            _ => {
-                if self.is_contiguous {
-                    b.wrapping_sub(self.min) <= self.span
-                } else {
-                    b < 128 && ((self.mask >> (b as u32)) & 1) != 0
-                }
+            1 => b == self.mask.trailing_zeros() as u8,
+            2 => {
+                b == self.mask.trailing_zeros() as u8
+                    || b == (127 - self.mask.leading_zeros()) as u8
             }
+            _ => b < 128 && ((self.mask >> (b as u32)) & 1) != 0,
         }
     }
 

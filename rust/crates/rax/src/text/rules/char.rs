@@ -44,20 +44,17 @@ impl<const C: char> IFlowRule<true> for Char<C, true> {
     ///
     /// Returns [`RuleError`] if the input is empty, its first byte is not
     /// `C as u8`, or `C` is not an ASCII character.
+    #[inline]
     fn apply<'a>(&self, input: &'a str) -> Result<(Self::Output<'a>, usize), RuleError> {
         if C.is_ascii() {
             // C is a const generic, so `C.is_ascii()` and `C as u8` are
             // compile-time constants
             match input.as_bytes().first() {
                 Some(&b) if b == C as u8 => Ok((C, 1)),
-                _ => Err(RuleError {
-                    reason: "expected character not found".into(),
-                }),
+                _ => Err(RuleError::from_static("expected character not found")),
             }
         } else {
-            Err(RuleError {
-                reason: "expected character not found".into(),
-            })
+            Err(RuleError::from_static("expected character not found"))
         }
     }
 }
@@ -73,13 +70,12 @@ impl<const C: char> IFlowRule<false> for Char<C, false> {
     /// # Errors
     ///
     /// Returns [`RuleError`] if the input is empty or does not start with `C`.
+    #[inline]
     fn apply<'a>(&self, input: &'a str) -> Result<(Self::Output<'a>, usize), RuleError> {
         if input.starts_with(C) {
             Ok((C, C.len_utf8()))
         } else {
-            Err(RuleError {
-                reason: "expected character not found".into(),
-            })
+            Err(RuleError::from_static("expected character not found"))
         }
     }
 }

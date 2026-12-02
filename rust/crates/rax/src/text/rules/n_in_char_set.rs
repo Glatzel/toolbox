@@ -65,6 +65,7 @@ impl<const N: usize, const N_CHAR_SET: usize> IFlowRule<true>
     ///
     /// The input must contain only ASCII characters for the matched byte count
     /// to correspond to a character count.
+    #[inline]
     fn apply<'a>(&self, input: &'a str) -> Result<(Self::Output<'a>, usize), RuleError> {
         if N == 0 {
             return Ok(("", 0));
@@ -73,23 +74,19 @@ impl<const N: usize, const N_CHAR_SET: usize> IFlowRule<true>
         let bytes = input.as_bytes();
 
         if bytes.len() < N {
-            return Err(RuleError {
-                reason: "input too short or not enough chars in set".into(),
-            });
+            return Err(RuleError::from_static(
+                "input too short or not enough chars in set",
+            ));
         }
 
         // Check each byte using the character set bitmask.
-        for &b in bytes.iter().take(N) {
-            if self.0.mask() & (1_u128 << u32::from(b)) == 0 {
-                return Err(RuleError {
-                    reason: "char not in set".into(),
-                });
+        for &b in &bytes[..N] {
+            if !self.0.contains_byte(b) {
+                return Err(RuleError::from_static("char not in set"));
             }
         }
 
-        // SAFETY: N <= bytes.len(), and N is a UTF-8 boundary because the
-        // input is assumed to contain only ASCII characters.
-        Ok(unsafe { (input.get_unchecked(..N), N) })
+        Ok((&input[..N], N))
     }
 }
 
@@ -109,6 +106,7 @@ impl<const N: usize, const N_CHAR_SET: usize> IFlowRule<false>
     ///
     /// Returns [`RuleError`] if the input contains fewer than `N` characters or
     /// any of the first `N` characters does not belong to the character set.
+    #[inline]
     fn apply<'a>(&self, input: &'a str) -> Result<(Self::Output<'a>, usize), RuleError> {
         if N == 0 {
             return Ok(("", 0));
@@ -118,25 +116,20 @@ impl<const N: usize, const N_CHAR_SET: usize> IFlowRule<false>
 
         for (i, c) in input.char_indices() {
             if !self.0.filter(&c) {
-                return Err(RuleError {
-                    reason: "char not in set".into(),
-                });
+                return Err(RuleError::from_static("char not in set"));
             }
 
             count += 1;
 
             if count == N {
                 let advanced = i + c.len_utf8();
-
-                // SAFETY: `advanced` is the end byte offset of a character
-                // yielded by `char_indices()`, so it is a valid UTF-8 boundary.
-                return Ok(unsafe { (input.get_unchecked(..advanced), advanced) });
+                return Ok((&input[..advanced], advanced));
             }
         }
 
-        Err(RuleError {
-            reason: "input too short or not enough chars in set".into(),
-        })
+        Err(RuleError::from_static(
+            "input too short or not enough chars in set",
+        ))
     }
 }
 #[cfg(test)]

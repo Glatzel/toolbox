@@ -44,30 +44,17 @@ impl<const N: usize> IFlowRule<false> for CharCount<N, false> {
     /// # Errors
     ///
     /// Returns [`RuleError`] if the input contains fewer than `N` characters.
+    #[inline]
     fn apply<'a>(&self, input: &'a str) -> Result<(Self::Output<'a>, usize), RuleError> {
         if N == 0 {
             return Ok(("", 0));
         }
 
-        let result = input
-            .char_indices()
-            .nth(N)
-            .map(|(idx, _)| idx)
-            .or_else(|| {
-                // If the input contains exactly N characters, consume it
-                // entirely.
-                (input.chars().count() == N).then_some(input.len())
-            })
-            .map(|idx| {
-                // SAFETY: `idx` comes from `char_indices()` or `input.len()`,
-                // both of which are valid UTF-8 character boundaries.
-                unsafe { (input.get_unchecked(..idx), idx) }
-            })
-            .ok_or_else(|| RuleError {
-                reason: "not enough chars in input".into(),
-            })?;
-
-        Ok(result)
+        let Some((idx, ch)) = input.char_indices().nth(N - 1) else {
+            return Err(RuleError::from_static("not enough chars in input"));
+        };
+        let end = idx + ch.len_utf8();
+        Ok((&input[..end], end))
     }
 }
 
@@ -89,6 +76,7 @@ impl<const N: usize> IFlowRule<true> for CharCount<N, true> {
     ///
     /// The input must contain only ASCII characters for the result to
     /// correspond to a character count.
+    #[inline]
     fn apply<'a>(&self, input: &'a str) -> Result<(Self::Output<'a>, usize), RuleError> {
         if N == 0 {
             return Ok(("", 0));

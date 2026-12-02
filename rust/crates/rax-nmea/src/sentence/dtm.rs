@@ -1,6 +1,3 @@
-extern crate alloc;
-
-use alloc::string::String;
 use core::str::FromStr;
 
 use derive_getters::Getters;
@@ -9,6 +6,7 @@ use rax::text::StrParser;
 use serde::{Deserialize, Serialize};
 
 use crate::RaxNmeaError;
+use crate::common::SmallString;
 use crate::rules::{NmeaDegree, UNTIL_COMMA_DISCARD};
 use crate::utils::ParseOptionPrimitive;
 /// Local datum used by a DTM sentence.
@@ -34,7 +32,7 @@ pub struct Dtm {
     datum: Option<DtmDatum>,
 
     /// sub datum
-    sub_datum: Option<String>,
+    sub_datum: Option<SmallString>,
 
     /// Offset in Latitude
     lat: Option<f64>,

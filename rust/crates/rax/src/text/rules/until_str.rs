@@ -48,15 +48,20 @@ impl<const IS_ASCII: bool> IFlowRule<IS_ASCII> for UntilStr<IS_ASCII> {
     /// # Notes
     ///
     /// An empty delimiter matches at the beginning of the input.
+    #[inline]
     fn apply<'a>(&self, input: &'a str) -> Result<(Self::Output<'a>, usize), RuleError> {
-        input.find(self.pattern).map_or_else(
-            || {
-                Err(RuleError {
-                    reason: "no match found".into(),
-                })
-            },
-            |idx| Ok(self.mode.split_str(input, idx, self.pattern.len())),
-        )
+        if self.pattern.len() == 1 && self.pattern.as_bytes()[0].is_ascii() {
+            let target = self.pattern.as_bytes()[0];
+            return match input.as_bytes().iter().position(|&b| b == target) {
+                Some(idx) => Ok(self.mode.split_str(input, idx, 1)),
+                None => Err(RuleError::from_static("no match found")),
+            };
+        }
+
+        match input.find(self.pattern) {
+            Some(idx) => Ok(self.mode.split_str(input, idx, self.pattern.len())),
+            None => Err(RuleError::from_static("no match found")),
+        }
     }
 }
 

@@ -49,6 +49,7 @@ impl<const N: usize, F: ICharSetFilter<N>> IFlowRule<false> for UntilNotInCharSe
     /// character. If every character belongs to the set, returns
     /// `(input, input.len())`. An empty input yields an empty prefix and
     /// consumes zero bytes.
+    #[inline]
     fn apply<'a>(&self, input: &'a str) -> Result<(Self::Output<'a>, usize), RuleError> {
         for (i, c) in input.char_indices() {
             if !self.filter.filter(&c) {
@@ -75,10 +76,16 @@ impl<const N: usize> IFlowRule<true> for UntilNotInCharSet<'_, true, N, AsciiCha
     ///
     /// The input must contain only ASCII characters for byte-based matching to
     /// correspond to character-based matching.
+    #[inline]
     fn apply<'a>(&self, input: &'a str) -> Result<(Self::Output<'a>, usize), RuleError> {
         for (i, &b) in input.as_bytes().iter().enumerate() {
-            if self.filter.mask() & (1_u128 << u32::from(b)) == 0 {
-                return Ok(self.mode.split_str(input, i, 1));
+            if !self.filter.contains_byte(b) {
+                let ch_len = if b < 128 {
+                    1
+                } else {
+                    input[i..].chars().next().map_or(1, char::len_utf8)
+                };
+                return Ok(self.mode.split_str(input, i, ch_len));
             }
         }
 
@@ -102,12 +109,16 @@ impl<const N: usize> IFlowRule<true> for UntilNotInCharSet<'_, true, N, CharSetF
     ///
     /// The input must contain only ASCII characters because each byte is
     /// converted directly to a `char` before filtering.
+    #[inline]
     fn apply<'a>(&self, input: &'a str) -> Result<(Self::Output<'a>, usize), RuleError> {
         for (i, &b) in input.as_bytes().iter().enumerate() {
-            let c = b as char;
-
-            if !self.filter.filter(&c) {
-                return Ok(self.mode.split_str(input, i, 1));
+            if !b.is_ascii() || !self.filter.filter(&(b as char)) {
+                let ch_len = if b < 128 {
+                    1
+                } else {
+                    input[i..].chars().next().map_or(1, char::len_utf8)
+                };
+                return Ok(self.mode.split_str(input, i, ch_len));
             }
         }
 

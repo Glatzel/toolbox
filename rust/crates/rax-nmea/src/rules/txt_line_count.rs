@@ -1,6 +1,8 @@
 use rax::error::RuleError;
 use rax::text::{IGlobalRule, IRule};
 
+use crate::utils::parse_u8_fast;
+
 /// Reads the total number of TXT sentences in a multi-line TXT message.
 ///
 /// The count is taken from the second comma-separated field of the first
@@ -16,12 +18,17 @@ impl IGlobalRule<true> for NmeaTxtLineCount {
     ///
     /// Returns a [`RuleError`] if the second field is missing or is not a
     /// valid `u8`.
+    #[inline]
     fn apply<'a>(&self, input: &'a str) -> Result<Self::Output<'a>, RuleError> {
-        let s = input.split(',').nth(1).ok_or_else(|| RuleError {
-            reason: "missing line count".into(),
-        })?;
-        s.parse::<u8>().map_err(|_| RuleError {
-            reason: "invalid line count".into(),
-        })
+        let bytes = input.as_bytes();
+        let Some(c1) = bytes.iter().position(|&b| b == b',') else {
+            return Err(RuleError::from_static("missing line count"));
+        };
+        let rest = &input[c1 + 1..];
+        let s = match rest.as_bytes().iter().position(|&b| b == b',') {
+            Some(c2) => &rest[..c2],
+            None => rest,
+        };
+        parse_u8_fast(s).map_err(|_| RuleError::from_static("invalid line count"))
     }
 }

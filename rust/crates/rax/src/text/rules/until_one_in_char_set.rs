@@ -47,6 +47,7 @@ impl<const N: usize> IFlowRule<false> for UntilOneInCharSet<'_, false, N, CharSe
     /// # Errors
     ///
     /// Returns [`RuleError`] if no matching character is found.
+    #[inline]
     fn apply<'a>(&self, input: &'a str) -> Result<(Self::Output<'a>, usize), RuleError> {
         for (i, c) in input.char_indices() {
             if self.filter.filter(&c) {
@@ -54,9 +55,7 @@ impl<const N: usize> IFlowRule<false> for UntilOneInCharSet<'_, false, N, CharSe
             }
         }
 
-        Err(RuleError {
-            reason: "no match found".into(),
-        })
+        Err(RuleError::from_static("no match found"))
     }
 }
 
@@ -78,19 +77,16 @@ impl<const N: usize> IFlowRule<true> for UntilOneInCharSet<'_, true, N, AsciiCha
     ///
     /// The input must contain only ASCII characters for byte-based matching to
     /// correspond to character-based matching.
+    #[inline]
     fn apply<'a>(&self, input: &'a str) -> Result<(Self::Output<'a>, usize), RuleError> {
-        input
+        match input
             .as_bytes()
             .iter()
-            .position(|&b| self.filter.mask() & (1_u128 << u32::from(b)) != 0)
-            .map_or_else(
-                || {
-                    Err(RuleError {
-                        reason: "no match found".into(),
-                    })
-                },
-                |i| Ok(self.mode.split_str(input, i, 1)),
-            )
+            .position(|&b| self.filter.contains_byte(b))
+        {
+            Some(i) => Ok(self.mode.split_str(input, i, 1)),
+            None => Err(RuleError::from_static("no match found")),
+        }
     }
 }
 

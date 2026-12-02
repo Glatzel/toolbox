@@ -6,6 +6,7 @@ use rax::error::RuleError;
 use rax::text::IRule;
 
 use super::UNTIL_COMMA_DISCARD;
+use crate::utils::parse_2digits_i8;
 
 /// Parses an NMEA date in the `ddmmyy` format.
 ///
@@ -26,35 +27,29 @@ impl rax::text::IFlowRule<true> for NmeaDate {
     /// Returns a [`RuleError`] if the field is missing, if the day, month, or
     /// year components cannot be parsed, or if they do not form a valid
     /// calendar date.
+    #[inline]
     fn apply<'a>(&self, input: &'a str) -> Result<(Self::Output<'a>, usize), RuleError> {
-        let (res, advanced) = UNTIL_COMMA_DISCARD.apply(input).map_err(|_| RuleError {
-            reason: "Missing Date string.".into(),
-        })?;
+        let (res, advanced) = UNTIL_COMMA_DISCARD
+            .apply(input)
+            .map_err(|_| RuleError::from_static("Missing Date string."))?;
         if res.is_empty() {
             return Ok((None, advanced));
         }
 
-        let Some(day) = res.get(0..2).and_then(|s| s.parse::<i8>().ok()) else {
-            return Err(RuleError {
-                reason: "Failed to parse day.".into(),
-            });
+        let b = res.as_bytes();
+        let Some(day) = b.get(0..2).and_then(|s| parse_2digits_i8(s[0], s[1])) else {
+            return Err(RuleError::from_static("Failed to parse day."));
         };
-        let Some(month) = res.get(2..4).and_then(|s| s.parse::<i8>().ok()) else {
-            return Err(RuleError {
-                reason: "Failed to parse month.".into(),
-            });
+        let Some(month) = b.get(2..4).and_then(|s| parse_2digits_i8(s[0], s[1])) else {
+            return Err(RuleError::from_static("Failed to parse month."));
         };
-        let Some(year) = res.get(4..6).and_then(|s| s.parse::<i16>().ok()) else {
-            return Err(RuleError {
-                reason: "Failed to parse year.".into(),
-            });
+        let Some(year) = b.get(4..6).and_then(|s| parse_2digits_i8(s[0], s[1])) else {
+            return Err(RuleError::from_static("Failed to parse year."));
         };
-        let dt = match Date::new(year + 2000, month, day) {
+        let dt = match Date::new(i16::from(year) + 2000, month, day) {
             Ok(dt) => dt,
             Err(e) => {
-                return Err(RuleError {
-                    reason: alloc::format!("{e:?}").into(),
-                });
+                return Err(RuleError::new(alloc::format!("{e:?}")));
             }
         };
         Ok((Some(dt), advanced))

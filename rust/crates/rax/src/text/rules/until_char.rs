@@ -47,21 +47,21 @@ impl<const C: char> IFlowRule<true> for UntilChar<C, true> {
     ///
     /// The input and delimiter must be ASCII for byte-based matching to
     /// correspond to character-based matching.
+    #[inline(always)]
     fn apply<'a>(&self, input: &'a str) -> Result<(Self::Output<'a>, usize), RuleError> {
+        if !C.is_ascii() {
+            return Err(RuleError::from_static(
+                "input is empty or does not contain the expected character.",
+            ));
+        }
         let target = C as u8;
 
-        input
-            .as_bytes()
-            .iter()
-            .position(|&b| b == target)
-            .map_or_else(
-                || {
-                    Err(RuleError {
-                        reason: "input is empty or does not contain the expected character.".into(),
-                    })
-                },
-                |idx| Ok(self.mode.split_str(input, idx, 1)),
-            )
+        match input.as_bytes().iter().position(|&b| b == target) {
+            Some(idx) => Ok(self.mode.split_str(input, idx, 1)),
+            None => Err(RuleError::from_static(
+                "input is empty or does not contain the expected character.",
+            )),
+        }
     }
 }
 
@@ -81,16 +81,24 @@ impl<const C: char> IFlowRule<false> for UntilChar<C, false> {
     /// # Errors
     ///
     /// Returns [`RuleError`] if the delimiter is not found.
+    #[inline]
     fn apply<'a>(&self, input: &'a str) -> Result<(Self::Output<'a>, usize), RuleError> {
-        for (idx, ch) in input.char_indices() {
-            if ch == C {
-                return Ok(self.mode.split_str(input, idx, ch.len_utf8()));
-            }
+        if C.is_ascii() {
+            let target = C as u8;
+            return match input.as_bytes().iter().position(|&b| b == target) {
+                Some(idx) => Ok(self.mode.split_str(input, idx, 1)),
+                None => Err(RuleError::from_static(
+                    "input is empty or does not contain the expected character.",
+                )),
+            };
         }
 
-        Err(RuleError {
-            reason: "input is empty or does not contain the expected character.".into(),
-        })
+        match input.find(C) {
+            Some(idx) => Ok(self.mode.split_str(input, idx, C.len_utf8())),
+            None => Err(RuleError::from_static(
+                "input is empty or does not contain the expected character.",
+            )),
+        }
     }
 }
 

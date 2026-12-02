@@ -5,6 +5,7 @@ use rax::error::RuleError;
 use rax::text::{IFlowRule, IRule};
 
 use super::UNTIL_COMMA_DISCARD;
+use crate::utils::parse_f64_fast;
 
 /// Parses an NMEA coordinate in the `DDDMM.MMM,sign` format.
 ///
@@ -17,6 +18,7 @@ pub struct NmeaCoord;
 
 impl IRule for NmeaCoord {}
 impl NmeaCoord {
+    #[inline]
     fn convert_to_decimal_degrees(v: f64) -> f64 {
         let deg = (v / 100.0).floor();
         let min = v - deg * 100.0;
@@ -33,38 +35,35 @@ impl IFlowRule<true> for NmeaCoord {
     /// Returns a [`RuleError`] if the numeric or sign field is missing, if the
     /// number is not a valid floating-point value, or if the sign is not one
     /// of `N`, `S`, `E`, or `W`.
+    #[inline]
     fn apply<'a>(&self, input: &'a str) -> Result<(Self::Output<'a>, usize), RuleError> {
-        let (num_str, advanced1) = UNTIL_COMMA_DISCARD.apply(input).map_err(|_| RuleError {
-            reason: "Missing number string.".into(),
-        })?;
+        let (num_str, advanced1) = UNTIL_COMMA_DISCARD
+            .apply(input)
+            .map_err(|_| RuleError::from_static("Missing number string."))?;
 
         let (sign_str, advanced2) = UNTIL_COMMA_DISCARD
-            .apply(unsafe { input.get_unchecked(advanced1..) })
-            .map_err(|_| RuleError {
-                reason: "Missing sign string.".into(),
-            })?;
+            .apply(&input[advanced1..])
+            .map_err(|_| RuleError::from_static("Missing sign string."))?;
         let advanced = advanced1 + advanced2;
         if num_str.is_empty() && sign_str.is_empty() {
             return Ok((None, advanced));
         }
 
-        match (num_str.parse::<f64>(), sign_str) {
-            (Ok(v), "N" | "E") => {
+        match (parse_f64_fast(num_str), sign_str.as_bytes()) {
+            (Ok(v), b"N" | b"E") => {
                 let result = Self::convert_to_decimal_degrees(v);
-
                 Ok((Some(result), advanced))
             }
-            (Ok(v), "S" | "W") => {
+            (Ok(v), b"S" | b"W") => {
                 let result = -Self::convert_to_decimal_degrees(v);
-
                 Ok((Some(result), advanced))
             }
-            (Ok(_), sign) => Err(RuleError {
-                reason: format!("invalid sign string: '{sign}'").into(),
-            }),
-            (Err(_), _) => Err(RuleError {
-                reason: format!("invalid coord string: '{num_str}'").into(),
-            }),
+            (Ok(_), _) => Err(RuleError::new(format!(
+                "invalid sign string: '{sign_str}'"
+            ))),
+            (Err(_), _) => Err(RuleError::new(format!(
+                "invalid coord string: '{num_str}'"
+            ))),
         }
     }
 }

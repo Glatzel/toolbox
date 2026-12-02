@@ -46,7 +46,14 @@ impl<const N: usize> CharSetFilter<N> {
 }
 impl<const N: usize> ICharSetFilter<N> for CharSetFilter<N> {}
 impl<const N: usize> IFilter<&char> for CharSetFilter<N> {
-    fn filter(&self, input: &char) -> bool { self.table.binary_search(input).is_ok() }
+    #[inline]
+    fn filter(&self, input: &char) -> bool {
+        if N <= 8 {
+            self.table.contains(input)
+        } else {
+            self.table.binary_search(input).is_ok()
+        }
+    }
 }
 
 /// A fixed set of **ASCII** characters, verified entirely at compile time.
@@ -63,6 +70,9 @@ impl<const N: usize> IFilter<&char> for CharSetFilter<N> {
 pub struct AsciiCharSetFilter<const N: usize> {
     table: [char; N],
     mask: u128,
+    min: u8,
+    span: u8,
+    is_contiguous: bool,
 }
 
 impl<const N: usize> AsciiCharSetFilter<N> {
@@ -100,7 +110,43 @@ impl<const N: usize> AsciiCharSetFilter<N> {
             i += 1;
         }
 
-        Self { table, mask }
+        let (min, span, is_contiguous) = if mask == 0 {
+            (0, 0, false)
+        } else {
+            let min = mask.trailing_zeros() as u8;
+            let max = (127 - mask.leading_zeros()) as u8;
+            let shifted = mask >> min;
+            let is_contiguous = (shifted & shifted.wrapping_add(1)) == 0;
+            (min, max - min, is_contiguous)
+        };
+
+        Self {
+            table,
+            mask,
+            min,
+            span,
+            is_contiguous,
+        }
+    }
+
+    /// Tests whether byte `b` belongs to the set.
+    ///
+    /// A non-ASCII `b` (`>= 128`) returns `false`.
+    #[inline(always)]
+    pub(crate) const fn contains_byte(&self, b: u8) -> bool {
+        match N {
+            0 => false,
+            1 => b == self.table[0] as u8,
+            2 => b == self.table[0] as u8 || b == self.table[1] as u8,
+            3 => b == self.table[0] as u8 || b == self.table[1] as u8 || b == self.table[2] as u8,
+            _ => {
+                if self.is_contiguous {
+                    b.wrapping_sub(self.min) <= self.span
+                } else {
+                    b < 128 && ((self.mask >> (b as u32)) & 1) != 0
+                }
+            }
+        }
     }
 
     /// Tests whether `c` belongs to the set.
@@ -111,16 +157,19 @@ impl<const N: usize> AsciiCharSetFilter<N> {
     ///
     /// `contains` is a `const fn`, so a lookup can be evaluated at compile time
     /// (for example `const FOO: bool = MY_FILTER.contains('a');`).
+    #[inline]
     pub const fn contains(&self, c: char) -> bool {
-        c.is_ascii() && (self.mask >> (c as u32)) & 1 != 0
+        c.is_ascii() && self.contains_byte(c as u8)
     }
 
     /// Returns the 128-bit bitmap backing
     /// [`contains`](AsciiCharSetFilter::contains).
+    #[inline]
     pub const fn mask(&self) -> u128 { self.mask }
 }
 impl<const N: usize> ICharSetFilter<N> for AsciiCharSetFilter<N> {}
 impl<const N: usize> IFilter<&char> for AsciiCharSetFilter<N> {
+    #[inline]
     fn filter(&self, input: &char) -> bool { self.contains(*input) }
 }
 

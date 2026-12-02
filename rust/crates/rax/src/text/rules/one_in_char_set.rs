@@ -51,18 +51,17 @@ impl<const N: usize, F: ICharSetFilter<N>> IFlowRule<true> for OneOfCharSet<'_, 
     ///
     /// The input must contain only ASCII characters for the consumed byte count
     /// to correspond to one character.
+    #[inline]
     fn apply<'a>(&self, input: &'a str) -> Result<(Self::Output<'a>, usize), RuleError> {
-        let b = input.as_bytes().first().ok_or_else(|| RuleError {
-            reason: "empty input".into(),
-        })?;
+        let Some(&b) = input.as_bytes().first() else {
+            return Err(RuleError::from_static("empty input"));
+        };
 
-        if !self.0.filter(&(*b as char)) {
-            return Err(RuleError {
-                reason: "character not in set".into(),
-            });
+        if !b.is_ascii() || !self.0.filter(&(b as char)) {
+            return Err(RuleError::from_static("character not in set"));
         }
 
-        Ok((*b as char, 1))
+        Ok((b as char, 1))
     }
 }
 
@@ -80,15 +79,14 @@ impl<const N: usize, F: ICharSetFilter<N>> IFlowRule<false> for OneOfCharSet<'_,
     ///
     /// Returns [`RuleError`] if the input is empty or the first character does
     /// not belong to the character set.
+    #[inline]
     fn apply<'a>(&self, input: &'a str) -> Result<(Self::Output<'a>, usize), RuleError> {
-        let c = input.chars().next().ok_or_else(|| RuleError {
-            reason: "empty input".into(),
-        })?;
+        let Some(c) = input.chars().next() else {
+            return Err(RuleError::from_static("empty input"));
+        };
 
         if !self.0.filter(&c) {
-            return Err(RuleError {
-                reason: "character not in set".into(),
-            });
+            return Err(RuleError::from_static("character not in set"));
         }
 
         Ok((c, c.len_utf8()))

@@ -65,6 +65,7 @@ impl<const N: usize, const N_CHAR_SET: usize> IFlowRule<true>
     ///
     /// The input must contain only ASCII characters for byte-based matching to
     /// correspond to character-based matching.
+    #[inline]
     fn apply<'a>(&self, input: &'a str) -> Result<(Self::Output<'a>, usize), RuleError> {
         if N == 0 {
             return Ok(("", 0));
@@ -73,7 +74,7 @@ impl<const N: usize, const N_CHAR_SET: usize> IFlowRule<true>
         let mut remaining = N;
 
         for (idx, &b) in input.as_bytes().iter().enumerate() {
-            if self.filter.mask() & (1_u128 << u32::from(b)) != 0 {
+            if self.filter.contains_byte(b) {
                 remaining -= 1;
 
                 if remaining == 0 {
@@ -82,9 +83,7 @@ impl<const N: usize, const N_CHAR_SET: usize> IFlowRule<true>
             }
         }
 
-        Err(RuleError {
-            reason: "fewer than N matches found".into(),
-        })
+        Err(RuleError::from_static("fewer than N matches found"))
     }
 }
 
@@ -108,6 +107,7 @@ impl<const N: usize, const N_CHAR_SET: usize> IFlowRule<false>
     /// # Notes
     ///
     /// Matching operates on Unicode scalar values, not grapheme clusters.
+    #[inline]
     fn apply<'a>(&self, input: &'a str) -> Result<(Self::Output<'a>, usize), RuleError> {
         if N == 0 {
             return Ok(("", 0));
@@ -125,9 +125,7 @@ impl<const N: usize, const N_CHAR_SET: usize> IFlowRule<false>
             }
         }
 
-        Err(RuleError {
-            reason: "fewer than N matches found".into(),
-        })
+        Err(RuleError::from_static("fewer than N matches found"))
     }
 }
 

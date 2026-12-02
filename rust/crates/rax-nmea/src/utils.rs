@@ -32,7 +32,7 @@ fn parse_u16_fallback(s: &str) -> Result<u16, ParseIntError> { s.parse() }
 
 /// Exact Clinger fast path for decimal `f64` strings with up to 15 digits.
 #[inline]
-pub(crate) fn parse_f64_fast(s: &str) -> Result<f64, ParseFloatError> {
+pub fn parse_f64_fast(s: &str) -> Result<f64, ParseFloatError> {
     let bytes = s.as_bytes();
     if bytes.is_empty() {
         return parse_f64_fallback(s);
@@ -86,7 +86,7 @@ pub(crate) fn parse_f64_fast(s: &str) -> Result<f64, ParseFloatError> {
 
 /// Fast ASCII unsigned decimal parser for `u8`, falling back to `str::parse` on edge cases.
 #[inline(always)]
-pub(crate) fn parse_u8_fast(s: &str) -> Result<u8, ParseIntError> {
+pub fn parse_u8_fast(s: &str) -> Result<u8, ParseIntError> {
     let bytes = s.as_bytes();
     if bytes.is_empty() || bytes.len() > 3 {
         return parse_u8_fallback(s);
@@ -107,7 +107,7 @@ pub(crate) fn parse_u8_fast(s: &str) -> Result<u8, ParseIntError> {
 
 /// Fast ASCII unsigned decimal parser for `u16`, falling back to `str::parse` on edge cases.
 #[inline(always)]
-pub(crate) fn parse_u16_fast(s: &str) -> Result<u16, ParseIntError> {
+pub fn parse_u16_fast(s: &str) -> Result<u16, ParseIntError> {
     let bytes = s.as_bytes();
     if bytes.is_empty() || bytes.len() > 5 {
         return parse_u16_fallback(s);
@@ -128,7 +128,7 @@ pub(crate) fn parse_u16_fast(s: &str) -> Result<u16, ParseIntError> {
 
 /// Fast two-ASCII-digit parser returning `0..=99` as `i8`.
 #[inline]
-pub(crate) const fn parse_2digits_i8(b0: u8, b1: u8) -> Option<i8> {
+pub const fn parse_2digits_i8(b0: u8, b1: u8) -> Option<i8> {
     if b0.is_ascii_digit() && b1.is_ascii_digit() {
         Some(((b0 - b'0') * 10 + (b1 - b'0')) as i8)
     } else {
@@ -138,7 +138,7 @@ pub(crate) const fn parse_2digits_i8(b0: u8, b1: u8) -> Option<i8> {
 
 /// Counts lines in `s` matching `str::lines().count()` via `split_once('\n')`.
 #[inline]
-pub(crate) fn count_lines_fast(s: &str) -> usize {
+pub fn count_lines_fast(s: &str) -> usize {
     if s.is_empty() {
         return 0;
     }
@@ -155,7 +155,7 @@ pub(crate) fn count_lines_fast(s: &str) -> usize {
 
 /// Skips a leading `,` if present without allocating an error on mismatch.
 #[inline]
-pub(crate) fn skip_optional_comma(parser: &mut StrParser<'_>) -> bool {
+pub fn skip_optional_comma(parser: &mut StrParser<'_>) -> bool {
     if parser.rest_str().as_bytes().first() == Some(&b',') {
         let _ = parser.skip(&Char::<',', true>);
         true
@@ -164,7 +164,7 @@ pub(crate) fn skip_optional_comma(parser: &mut StrParser<'_>) -> bool {
     }
 }
 
-pub(crate) trait FastParse: Sized {
+pub trait FastParse: Sized {
     type Err;
     fn fast_parse(s: &str) -> Result<Self, Self::Err>;
 }
@@ -196,7 +196,7 @@ impl FastParse for i8 {
 impl FastParse for SmallString {
     type Err = core::convert::Infallible;
     #[inline]
-    fn fast_parse(s: &str) -> Result<Self, Self::Err> { Ok(SmallString::from_str_slice(s)) }
+    fn fast_parse(s: &str) -> Result<Self, Self::Err> { Ok(Self::from_str_slice(s)) }
 }
 
 impl FastParse for String {
@@ -379,7 +379,7 @@ impl FastParse for DtmDatum {
     }
 }
 
-pub(crate) trait ParseOptionPrimitive<T: FastParse> {
+pub trait ParseOptionPrimitive<T: FastParse> {
     fn parse_option(&self) -> Result<Option<T>, T::Err>;
 }
 

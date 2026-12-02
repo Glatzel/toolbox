@@ -114,7 +114,7 @@ impl<const N: usize> AsciiCharSetFilter<N> {
             (0, 0, false)
         } else {
             let min = mask.trailing_zeros() as u8;
-            let max = (127 - mask.leading_zeros()) as u8;
+            let max = mask.ilog2() as u8;
             let shifted = mask >> min;
             let is_contiguous = (shifted & shifted.wrapping_add(1)) == 0;
             (min, max - min, is_contiguous)

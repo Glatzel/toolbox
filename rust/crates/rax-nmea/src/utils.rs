@@ -84,7 +84,8 @@ pub fn parse_f64_fast(s: &str) -> Result<f64, ParseFloatError> {
     Ok(v)
 }
 
-/// Fast ASCII unsigned decimal parser for `u8`, falling back to `str::parse` on edge cases.
+/// Fast ASCII unsigned decimal parser for `u8`, falling back to `str::parse` on
+/// edge cases.
 #[inline(always)]
 pub fn parse_u8_fast(s: &str) -> Result<u8, ParseIntError> {
     let bytes = s.as_bytes();
@@ -105,7 +106,8 @@ pub fn parse_u8_fast(s: &str) -> Result<u8, ParseIntError> {
     }
 }
 
-/// Fast ASCII unsigned decimal parser for `u16`, falling back to `str::parse` on edge cases.
+/// Fast ASCII unsigned decimal parser for `u16`, falling back to `str::parse`
+/// on edge cases.
 #[inline(always)]
 pub fn parse_u16_fast(s: &str) -> Result<u16, ParseIntError> {
     let bytes = s.as_bytes();
@@ -427,7 +429,10 @@ mod tests {
             }
         }
         for invalid in ["", "-", ".", "-.", "abc", "1.2.3"] {
-            assert!(parse_f64_fast(invalid).is_err(), "expected err for {invalid}");
+            assert!(
+                parse_f64_fast(invalid).is_err(),
+                "expected err for {invalid}"
+            );
         }
     }
 

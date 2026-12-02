@@ -68,9 +68,7 @@ impl<'a> StrParser<'a> {
 
 #[cold]
 #[inline(never)]
-fn invalid_advance() -> ! {
-    panic!("flow rule returned an invalid UTF-8 advance offset")
-}
+fn invalid_advance() -> ! { panic!("flow rule returned an invalid UTF-8 advance offset") }
 
 impl Default for StrParser<'_> {
     fn default() -> Self { Self::new("") }

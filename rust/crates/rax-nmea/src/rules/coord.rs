@@ -58,12 +58,8 @@ impl IFlowRule<true> for NmeaCoord {
                 let result = -Self::convert_to_decimal_degrees(v);
                 Ok((Some(result), advanced))
             }
-            (Ok(_), _) => Err(RuleError::new(format!(
-                "invalid sign string: '{sign_str}'"
-            ))),
-            (Err(_), _) => Err(RuleError::new(format!(
-                "invalid coord string: '{num_str}'"
-            ))),
+            (Ok(_), _) => Err(RuleError::new(format!("invalid sign string: '{sign_str}'"))),
+            (Err(_), _) => Err(RuleError::new(format!("invalid coord string: '{num_str}'"))),
         }
     }
 }

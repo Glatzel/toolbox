@@ -319,7 +319,8 @@ pub enum FaaMode {
     QuectelQuerk,
 }
 impl FaaMode {
-    /// Parses a single-byte FAA mode code (`A`, `D`, `E`, `F`, `M`, `N`, `P`, `R`, `S`, `U`).
+    /// Parses a single-byte FAA mode code (`A`, `D`, `E`, `F`, `M`, `N`, `P`,
+    /// `R`, `S`, `U`).
     #[inline]
     pub(crate) const fn from_byte(b: u8) -> Option<Self> {
         match b {
@@ -337,7 +338,8 @@ impl FaaMode {
         }
     }
 
-    /// Parses a single-byte GNS FAA mode code (also mapping `'V'` to `NotValid`).
+    /// Parses a single-byte GNS FAA mode code (also mapping `'V'` to
+    /// `NotValid`).
     #[inline]
     pub(crate) fn from_gns_byte(b: u8) -> Option<Self> {
         match b {
@@ -400,7 +402,8 @@ pub enum SystemId {
 }
 
 impl SystemId {
-    /// Parses a single-byte GNSS system identifier (`1`..=`6`, `G`, `L`, `A`, `B`, `Q`, `I`).
+    /// Parses a single-byte GNSS system identifier (`1`..=`6`, `G`, `L`, `A`,
+    /// `B`, `Q`, `I`).
     #[inline]
     pub(crate) const fn from_byte(b: u8) -> Option<Self> {
         match b {
@@ -537,7 +540,10 @@ impl<T: PartialEq, const N: usize> PartialEq<&[T]> for FixedVec<T, N> {
 
 #[cfg(feature = "serde")]
 impl<T: Serialize, const N: usize> Serialize for FixedVec<T, N> {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error> where S: Serializer {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
         serializer.collect_seq(self.as_slice())
     }
 }
@@ -546,7 +552,10 @@ impl<T: Serialize, const N: usize> Serialize for FixedVec<T, N> {
 impl<'de, T: Copy + Default + Deserialize<'de>, const N: usize> Deserialize<'de>
     for FixedVec<T, N>
 {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error> where D: Deserializer<'de> {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
         struct FixedVecVisitor<T, const N: usize>(core::marker::PhantomData<T>);
 
         impl<'de, T: Copy + Default + Deserialize<'de>, const N: usize> serde::de::Visitor<'de>
@@ -558,17 +567,14 @@ impl<'de, T: Copy + Default + Deserialize<'de>, const N: usize> Deserialize<'de>
                 write!(f, "a sequence of at most {N} elements")
             }
 
-            fn visit_seq<A>(
-                self,
-                mut seq: A,
-            ) -> Result<Self::Value, A::Error> where A: serde::de::SeqAccess<'de> {
+            fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
+            where
+                A: serde::de::SeqAccess<'de>,
+            {
                 let mut out = FixedVec::new();
                 while let Some(elem) = seq.next_element()? {
                     if !out.push(elem) {
-                        return Err(serde::de::Error::invalid_length(
-                            N + 1,
-                            &"fewer elements",
-                        ));
+                        return Err(serde::de::Error::invalid_length(N + 1, &"fewer elements"));
                     }
                 }
                 Ok(out)
@@ -591,7 +597,10 @@ enum SmallVecInner<T, const N: usize> {
 pub struct SmallVec<T, const N: usize>(SmallVecInner<T, N>);
 
 impl<T: Copy + Default, const N: usize> SmallVec<T, N> {
-    const _CHECK_CAP: () = assert!(N <= u8::MAX as usize, "SmallVec inline capacity must fit in u8");
+    const _CHECK_CAP: () = assert!(
+        N <= u8::MAX as usize,
+        "SmallVec inline capacity must fit in u8"
+    );
 
     /// Creates an empty [`SmallVec`].
     #[inline]
@@ -603,7 +612,8 @@ impl<T: Copy + Default, const N: usize> SmallVec<T, N> {
         })
     }
 
-    /// Appends `val`, spilling to a heap [`Vec`] if inline capacity `N` is exceeded.
+    /// Appends `val`, spilling to a heap [`Vec`] if inline capacity `N` is
+    /// exceeded.
     #[inline]
     pub fn push(&mut self, val: T) {
         match &mut self.0 {
@@ -684,7 +694,10 @@ impl<T: PartialEq, const N: usize> PartialEq<&[T]> for SmallVec<T, N> {
 
 #[cfg(feature = "serde")]
 impl<T: Serialize, const N: usize> Serialize for SmallVec<T, N> {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error> where S: Serializer {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
         serializer.collect_seq(self.as_slice())
     }
 }
@@ -693,7 +706,10 @@ impl<T: Serialize, const N: usize> Serialize for SmallVec<T, N> {
 impl<'de, T: Copy + Default + Deserialize<'de>, const N: usize> Deserialize<'de>
     for SmallVec<T, N>
 {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error> where D: Deserializer<'de> {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
         struct SmallVecVisitor<T, const N: usize>(core::marker::PhantomData<T>);
 
         impl<'de, T: Copy + Default + Deserialize<'de>, const N: usize> serde::de::Visitor<'de>
@@ -705,10 +721,10 @@ impl<'de, T: Copy + Default + Deserialize<'de>, const N: usize> Deserialize<'de>
                 f.write_str("a sequence")
             }
 
-            fn visit_seq<A>(
-                self,
-                mut seq: A,
-            ) -> Result<Self::Value, A::Error> where A: serde::de::SeqAccess<'de> {
+            fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
+            where
+                A: serde::de::SeqAccess<'de>,
+            {
                 let mut out = SmallVec::new();
                 while let Some(elem) = seq.next_element()? {
                     out.push(elem);
@@ -733,7 +749,8 @@ enum SmallStringInner {
 pub struct SmallString(SmallStringInner);
 
 impl SmallString {
-    /// Creates a [`SmallString`] from `s` without allocating when `s.len() <= 15`.
+    /// Creates a [`SmallString`] from `s` without allocating when `s.len() <=
+    /// 15`.
     #[inline]
     pub fn from_str_slice(s: &str) -> Self {
         let bytes = s.as_bytes();
@@ -806,7 +823,12 @@ impl Eq for SmallString {}
 
 impl Hash for SmallString {
     #[inline]
-    fn hash<H>(&self, state: &mut H) where H: Hasher { self.as_str().hash(state); }
+    fn hash<H>(&self, state: &mut H)
+    where
+        H: Hasher,
+    {
+        self.as_str().hash(state);
+    }
 }
 
 impl PartialEq<str> for SmallString {
@@ -841,14 +863,20 @@ impl From<&str> for SmallString {
 
 #[cfg(feature = "serde")]
 impl Serialize for SmallString {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error> where S: Serializer {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
         serializer.serialize_str(self.as_str())
     }
 }
 
 #[cfg(feature = "serde")]
 impl<'de> Deserialize<'de> for SmallString {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error> where D: Deserializer<'de> {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
         struct SmallStringVisitor;
 
         impl serde::de::Visitor<'_> for SmallStringVisitor {
@@ -858,7 +886,10 @@ impl<'de> Deserialize<'de> for SmallString {
                 f.write_str("a string")
             }
 
-            fn visit_str<E>(self, v: &str) -> Result<Self::Value, E> where E: serde::de::Error {
+            fn visit_str<E>(self, v: &str) -> Result<Self::Value, E>
+            where
+                E: serde::de::Error,
+            {
                 Ok(SmallString::from_str_slice(v))
             }
         }

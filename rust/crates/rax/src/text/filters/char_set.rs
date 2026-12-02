@@ -158,9 +158,7 @@ impl<const N: usize> AsciiCharSetFilter<N> {
     /// `contains` is a `const fn`, so a lookup can be evaluated at compile time
     /// (for example `const FOO: bool = MY_FILTER.contains('a');`).
     #[inline]
-    pub const fn contains(&self, c: char) -> bool {
-        c.is_ascii() && self.contains_byte(c as u8)
-    }
+    pub const fn contains(&self, c: char) -> bool { c.is_ascii() && self.contains_byte(c as u8) }
 
     /// Returns the 128-bit bitmap backing
     /// [`contains`](AsciiCharSetFilter::contains).

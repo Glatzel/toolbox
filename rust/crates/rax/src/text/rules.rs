@@ -53,9 +53,7 @@ pub enum UntilMode {
 }
 #[cold]
 #[inline(never)]
-fn invalid_split() -> ! {
-    panic!("invalid UTF-8 split bounds")
-}
+fn invalid_split() -> ! { panic!("invalid UTF-8 split bounds") }
 
 impl UntilMode {
     /// Splits `input` around a delimiter that starts at byte index `left` and

@@ -32,7 +32,11 @@ impl<const N: usize, const IS_ASCII: bool> IFlowRule<IS_ASCII> for ByteCount<N, 
     #[inline]
     fn apply<'a>(&self, input: &'a str) -> Result<(Self::Output<'a>, usize), RuleError> {
         input.get(..N).map_or_else(
-            || Err(RuleError::from_static("input too short or invalid UTF-8 boundary.")),
+            || {
+                Err(RuleError::from_static(
+                    "input too short or invalid UTF-8 boundary.",
+                ))
+            },
             |out| Ok((out, N)),
         )
     }

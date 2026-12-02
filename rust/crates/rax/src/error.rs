@@ -24,16 +24,12 @@ impl RuleError {
     /// Creates a new [`RuleError`] from any string-like reason.
     #[cold]
     #[inline(never)]
-    pub fn new(reason: impl Into<Cow<'static, str>>) -> Self {
-        Self(Box::new(reason.into()))
-    }
+    pub fn new(reason: impl Into<Cow<'static, str>>) -> Self { Self(Box::new(reason.into())) }
 
     /// Creates a new [`RuleError`] from a static string slice.
     #[cold]
     #[inline(never)]
-    pub fn from_static(reason: &'static str) -> Self {
-        Self(Box::new(Cow::Borrowed(reason)))
-    }
+    pub fn from_static(reason: &'static str) -> Self { Self(Box::new(Cow::Borrowed(reason))) }
 
     /// Returns the human-readable reason the rule failed.
     #[inline]

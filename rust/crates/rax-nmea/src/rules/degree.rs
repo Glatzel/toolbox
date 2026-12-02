@@ -45,12 +45,8 @@ impl IFlowRule<true> for NmeaDegree {
         match (parse_f64_fast(deg_str), sign_str.as_bytes()) {
             (Ok(val), b"E" | b"N") => Ok((Some(val), advanced)),
             (Ok(val), b"W" | b"S") => Ok((Some(-val), advanced)),
-            (Ok(_), _) => Err(RuleError::new(format!(
-                "invalid sign string: '{sign_str}'"
-            ))),
-            (Err(_), _) => Err(RuleError::new(format!(
-                "invalid coord string: '{deg_str}'"
-            ))),
+            (Ok(_), _) => Err(RuleError::new(format!("invalid sign string: '{sign_str}'"))),
+            (Err(_), _) => Err(RuleError::new(format!("invalid coord string: '{deg_str}'"))),
         }
     }
 }

@@ -56,14 +56,18 @@ impl<const C: char> IFlowRule<true> for UntilChar<C, true> {
         }
         let target = C as u8;
 
-        input.as_bytes().iter().position(|&b| b == target).map_or_else(
-            || {
-                Err(RuleError::from_static(
-                    "input is empty or does not contain the expected character.",
-                ))
-            },
-            |idx| Ok(self.mode.split_str(input, idx, 1)),
-        )
+        input
+            .as_bytes()
+            .iter()
+            .position(|&b| b == target)
+            .map_or_else(
+                || {
+                    Err(RuleError::from_static(
+                        "input is empty or does not contain the expected character.",
+                    ))
+                },
+                |idx| Ok(self.mode.split_str(input, idx, 1)),
+            )
     }
 }
 
@@ -87,14 +91,18 @@ impl<const C: char> IFlowRule<false> for UntilChar<C, false> {
     fn apply<'a>(&self, input: &'a str) -> Result<(Self::Output<'a>, usize), RuleError> {
         if C.is_ascii() {
             let target = C as u8;
-            return input.as_bytes().iter().position(|&b| b == target).map_or_else(
-                || {
-                    Err(RuleError::from_static(
-                        "input is empty or does not contain the expected character.",
-                    ))
-                },
-                |idx| Ok(self.mode.split_str(input, idx, 1)),
-            );
+            return input
+                .as_bytes()
+                .iter()
+                .position(|&b| b == target)
+                .map_or_else(
+                    || {
+                        Err(RuleError::from_static(
+                            "input is empty or does not contain the expected character.",
+                        ))
+                    },
+                    |idx| Ok(self.mode.split_str(input, idx, 1)),
+                );
         }
 
         input.find(C).map_or_else(

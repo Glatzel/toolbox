@@ -341,7 +341,7 @@ impl FaaMode {
     /// Parses a single-byte GNS FAA mode code (also mapping `'V'` to
     /// `NotValid`).
     #[inline]
-    pub(crate) fn from_gns_byte(b: u8) -> Option<Self> {
+    pub(crate) const fn from_gns_byte(b: u8) -> Option<Self> {
         match b {
             b'V' => Some(Self::NotValid),
             _ => Self::from_byte(b),

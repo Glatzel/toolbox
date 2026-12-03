@@ -1,15 +1,29 @@
 <!doctype html>
-<html>
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content"
+    />
+    <meta name="theme-color" content="#1d2026" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
     <title>Terminal</title>
     <link rel="icon" type="image/svg+xml" href="/src/assets/favicon.svg" />
+    <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="stylesheet" href="node_modules/@xterm/xterm/css/xterm.css" />
   </head>
   <body>
-    <div class="terminal-wrapper">
-      <div id="term" />
-      <script type="module" src="/src/main.ts" />
+    <div id="app-shell" class="app-shell">
+      <div id="terminal-wrapper" class="terminal-wrapper">
+        <div id="term"></div>
+      </div>
+      <div id="mobile-keys-root"></div>
     </div>
+    <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

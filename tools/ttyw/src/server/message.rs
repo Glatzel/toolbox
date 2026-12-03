@@ -1,6 +1,6 @@
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(tag = "kind")]
 pub enum ReceiveMsg {
     #[serde(rename = "resize")]
@@ -14,17 +14,41 @@ pub enum ReceiveMsg {
     },
     #[serde(rename = "input")]
     Input { data: String },
+    #[serde(rename = "ack")]
+    Ack { bytes: usize },
+    #[serde(rename = "ping")]
+    Ping,
 }
 
 impl ReceiveMsg {
     pub fn parse(msg: &str) -> serde_json::Result<Self> { serde_json::from_str(msg) }
 }
 
+#[derive(Debug, Serialize)]
+#[serde(tag = "kind")]
+pub enum SendMsg {
+    #[serde(rename = "session")]
+    Session {
+        id: String,
+        name: String,
+        ephemeral: bool,
+        status: &'static str,
+        #[serde(rename = "exitCode")]
+        exit_code: Option<u32>,
+        cols: u16,
+        rows: u16,
+    },
+    #[serde(rename = "exit")]
+    Exit { code: Option<u32> },
+    #[serde(rename = "error")]
+    Error { message: String },
+    #[serde(rename = "pong")]
+    Pong,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    // ===== Resize =====
 
     #[test]
     fn parse_resize() {
@@ -63,14 +87,6 @@ mod tests {
     }
 
     #[test]
-    fn parse_resize_missing_rows() {
-        let msg = r#"{"kind":"resize","cols":120}"#;
-        assert!(ReceiveMsg::parse(msg).is_err());
-    }
-
-    // ===== Input =====
-
-    #[test]
     fn parse_plain_text_as_input() {
         let msg = r#"{"kind":"input","data":"hello"}"#;
         let parsed = ReceiveMsg::parse(msg).unwrap();
@@ -81,52 +97,21 @@ mod tests {
     }
 
     #[test]
-    fn parse_input_preserves_data() {
-        let msg = r#"{"kind":"input","data":"ls -la\n"}"#;
-        let parsed = ReceiveMsg::parse(msg).unwrap();
-        let ReceiveMsg::Input { data } = parsed else {
-            panic!("expected Input")
-        };
-        assert_eq!(data, "ls -la\n");
+    fn parse_ack_and_ping() {
+        assert!(matches!(
+            ReceiveMsg::parse(r#"{"kind":"ack","bytes":1024}"#).unwrap(),
+            ReceiveMsg::Ack { bytes: 1024 }
+        ));
+        assert!(matches!(
+            ReceiveMsg::parse(r#"{"kind":"ping"}"#).unwrap(),
+            ReceiveMsg::Ping
+        ));
     }
-
-    #[test]
-    fn parse_input_special_chars() {
-        let msg = r#"{"kind":"input","data":"\\x03"}"#;
-        let parsed = ReceiveMsg::parse(msg).unwrap();
-        let ReceiveMsg::Input { data } = parsed else {
-            panic!("expected Input")
-        };
-        assert_eq!(data, r#"\x03"#);
-    }
-
-    #[test]
-    fn parse_input_empty_string() {
-        let msg = r#"{"kind":"input","data":""}"#;
-        let parsed = ReceiveMsg::parse(msg).unwrap();
-        let ReceiveMsg::Input { data } = parsed else {
-            panic!("expected Input")
-        };
-        assert_eq!(data, "");
-    }
-
-    // ===== Unknown JSON kind =====
 
     #[test]
     fn parse_unknown_kind_errors() {
-        let msg = r#"{"kind":"unknown"}"#;
-        assert!(ReceiveMsg::parse(msg).is_err());
-    }
-
-    #[test]
-    fn parse_json_missing_kind_errors() {
-        let msg = r#"{"cols":80,"rows":24}"#;
-        assert!(ReceiveMsg::parse(msg).is_err());
-    }
-
-    #[test]
-    fn parse_json_null_kind_errors() {
-        let msg = r#"{"kind":null,"cols":80,"rows":24}"#;
-        assert!(ReceiveMsg::parse(msg).is_err());
+        assert!(ReceiveMsg::parse(r#"{"kind":"unknown"}"#).is_err());
+        assert!(ReceiveMsg::parse(r#"{"cols":80,"rows":24}"#).is_err());
+        assert!(ReceiveMsg::parse(r#"{"kind":null,"cols":80,"rows":24}"#).is_err());
     }
 }

@@ -1,5 +1,3 @@
-#![allow(clippy::literal_string_with_formatting_args)]
-
 //! Error types produced by parsing rules.
 //!
 //! A rule that does not match produces a [`RuleError`]. When a rule is driven
@@ -26,7 +24,7 @@ impl RuleError {
     /// Creates a new [`RuleError`] from any string-like reason.
     #[cold]
     #[inline(never)]
-    pub fn new(reason: impl Into<Cow<'static, str>>) -> Self {
+    pub fn new<S>(reason: S) -> Self where S: Into<Cow<'static, str>> {
         Self(Box::from(reason.into().as_ref()))
     }
 

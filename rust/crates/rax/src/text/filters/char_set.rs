@@ -105,7 +105,7 @@ impl<const N: usize> AsciiCharSetFilter<N> {
             1 => b == self.mask.trailing_zeros() as u8,
             2 => {
                 b == self.mask.trailing_zeros() as u8
-                    || b == (127 - self.mask.leading_zeros()) as u8
+                    || b == self.mask.ilog2() as u8
             }
             _ => b < 128 && ((self.mask >> (b as u32)) & 1) != 0,
         }

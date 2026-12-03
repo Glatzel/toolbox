@@ -4,8 +4,12 @@ export default {
     proxy: {
       "/ws": {
         target: "ws://127.0.0.1:7681",
-        ChangeOrigin: true,
+        changeOrigin: true,
         ws: true,
+      },
+      "/api": {
+        target: "http://127.0.0.1:7681",
+        changeOrigin: true,
       },
     },
   },

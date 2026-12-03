@@ -1,155 +1,273 @@
-use std::io::Read;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::body::Bytes;
-use axum::extract::ws::{Message, WebSocket};
-use axum::extract::{State, WebSocketUpgrade};
-use futures::{SinkExt, StreamExt};
-use portable_pty::{CommandBuilder, NativePtySystem, PtySize, PtySystem};
-use tokio::sync::Mutex;
+use axum::extract::ws::{CloseFrame, Message, WebSocket};
+use axum::extract::{Query, State, WebSocketUpgrade};
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::IntoResponse;
+use futures::StreamExt;
+use serde::Deserialize;
+use tokio::sync::broadcast;
 
 use crate::server::AppContext;
-use crate::server::message::ReceiveMsg;
+use crate::server::auth;
+use crate::server::message::{ReceiveMsg, SendMsg};
+use crate::server::session::{Session, SessionStatus};
+
+const REPLAY_CHUNK_BYTES: usize = 64 * 1024;
+const FLOW_HIGH_WATERMARK: usize = 256 * 1024;
+const FLOW_LOW_WATERMARK: usize = 64 * 1024;
+const WS_KEEPALIVE_INTERVAL: Duration = Duration::from_secs(25);
+
+#[derive(Deserialize)]
+pub struct WsQuery {
+    pub session: Option<String>,
+}
+
 pub async fn xterm_handler(
     ws: WebSocketUpgrade,
     State(state): State<Arc<AppContext>>,
-) -> impl axum::response::IntoResponse {
-    clerk::debug!("WebSocket upgrade request received");
+    headers: HeaderMap,
+    Query(query): Query<WsQuery>,
+) -> impl IntoResponse {
+    if !auth::validate_ws_origin(&headers) {
+        clerk::warn!("Rejected WebSocket upgrade due to Origin mismatch");
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    if !state.auth.is_authenticated(&headers) {
+        clerk::warn!("Rejected unauthenticated WebSocket upgrade");
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+
+    clerk::debug!(session = ?query.session, "WebSocket upgrade request received");
     ws.on_upgrade(move |socket| async move {
-        if let Err(e) = handle_socket(socket, state).await {
+        if let Err(e) = handle_socket(socket, state, query.session).await {
             clerk::error!("{e}");
         }
     })
+    .into_response()
 }
 
-async fn handle_socket(socket: WebSocket, state: Arc<AppContext>) -> mischief::Result<()> {
-    let shell = state.args.cmd.clone();
-    let cwd = state.args.working_directory.display();
-    clerk::info!(shell = %shell, cwd = %cwd, "WebSocket connected, spawning PTY");
+async fn send_json(ws: &mut WebSocket, msg: &SendMsg) -> Result<(), axum::Error> {
+    let text = serde_json::to_string(msg).unwrap_or_default();
+    ws.send(Message::Text(text.into())).await
+}
 
-    // ===== PTY SETUP =====
-    let pty_system = NativePtySystem::default();
-    let pair = pty_system
-        .openpty(PtySize::default())
-        .map_err(|e| mischief::mischief!("Failed to open PTY: {e:?}"))?;
+fn resolve_session(
+    state: &AppContext,
+    requested_id: Option<String>,
+) -> mischief::Result<Result<Arc<Session>, String>> {
+    if state.args.ephemeral {
+        return Ok(Ok(state.sessions.create_ephemeral(&state.args)?));
+    }
 
-    let mut cmd = CommandBuilder::new(&state.args.cmd);
-    cmd.cwd(&state.args.working_directory);
+    if let Some(id) = requested_id {
+        return match state.sessions.get(&id) {
+            Some(sess) => Ok(Ok(sess)),
+            None => Ok(Err(format!("Session '{id}' not found"))),
+        };
+    }
 
-    let mut child = match pair.slave.spawn_command(cmd) {
-        Ok(child) => {
-            clerk::debug!(shell = %shell, cwd = %cwd, "Shell process spawned");
-            child
-        }
-        Err(e) => {
-            clerk::error!(shell = %shell, error = %e, "Failed to spawn shell process");
-            mischief::bail!("Failed to spawn shell process: {}", e);
+    if let Some(existing) = state.sessions.most_recent_running() {
+        return Ok(Ok(existing));
+    }
+
+    Ok(Ok(state.sessions.create_persistent(None, &state.args)?))
+}
+
+async fn handle_socket(
+    mut socket: WebSocket,
+    state: Arc<AppContext>,
+    requested_session: Option<String>,
+) -> mischief::Result<()> {
+    let session = match resolve_session(&state, requested_session)? {
+        Ok(sess) => sess,
+        Err(err_msg) => {
+            let _ = send_json(&mut socket, &SendMsg::Error { message: err_msg }).await;
+            let _ = socket
+                .send(Message::Close(Some(CloseFrame {
+                    code: 4404,
+                    reason: "Session not found".into(),
+                })))
+                .await;
+            return Ok(());
         }
     };
 
-    let mut tty_reader = pair.master.try_clone_reader().unwrap();
-    let tty_writer = Arc::new(Mutex::new(
-        pair.master
-            .take_writer()
-            .map_err(|e| mischief::mischief!("{:?}", e))?,
-    ));
-    let (mut ws_sender, mut ws_receiver) = socket.split();
+    let _client_guard = session.attach_client();
+    let (snapshot, mut pty_rx, had_output) = session.subscribe_with_snapshot();
+    let mut exit_rx = session.subscribe_exit();
+    let info = session.info();
 
-    // ===== PTY → WS =====
-    let (tx, mut rx) = tokio::sync::mpsc::channel::<Bytes>(32);
-    // Blocking thread: just reads and sends into the channel
-    tokio::task::spawn_blocking(move || {
-        let mut buf = [0_u8; 1024];
-        clerk::debug!("PTY reader thread started");
+    clerk::info!(
+        session = %session.id,
+        ephemeral = session.ephemeral,
+        clients = info.clients,
+        "WebSocket attached to session"
+    );
 
-        loop {
-            match tty_reader.read(&mut buf) {
-                Ok(n) if n > 0 => {
-                    let data = Bytes::copy_from_slice(unsafe { buf.get_unchecked(..n) });
-                    clerk::trace!(bytes = n, "PTY read.");
-                    if tx.blocking_send(data).is_err() {
-                        clerk::debug!("PTY reader: channel closed, exiting");
+    if send_json(
+        &mut socket,
+        &SendMsg::Session {
+            id: info.id.clone(),
+            name: info.name.clone(),
+            ephemeral: session.ephemeral,
+            status: info.status,
+            exit_code: info.exit_code,
+            cols: info.cols,
+            rows: info.rows,
+        },
+    )
+    .await
+    .is_err()
+    {
+        return Ok(());
+    }
+
+    if !snapshot.is_empty() {
+        for chunk in snapshot.chunks(REPLAY_CHUNK_BYTES) {
+            if socket
+                .send(Message::Binary(Bytes::copy_from_slice(chunk)))
+                .await
+                .is_err()
+            {
+                return Ok(());
+            }
+        }
+        if had_output && session.is_running() {
+            session.nudge_redraw();
+        }
+    }
+
+    if let SessionStatus::Exited { code, .. } = session.status() {
+        let _ = send_json(&mut socket, &SendMsg::Exit { code }).await;
+        return Ok(());
+    }
+
+    let mut flow_control_active = false;
+    let mut unacked_bytes: usize = 0;
+    let mut keepalive = tokio::time::interval(WS_KEEPALIVE_INTERVAL);
+    keepalive.tick().await;
+
+    loop {
+        let paused = flow_control_active && unacked_bytes >= FLOW_HIGH_WATERMARK;
+
+        tokio::select! {
+            biased;
+
+            ws_item = socket.next() => {
+                match ws_item {
+                    Some(Ok(Message::Binary(bytes))) => {
+                        session.write(bytes).await;
+                    }
+                    Some(Ok(Message::Text(text))) => {
+                        match ReceiveMsg::parse(text.as_str()) {
+                            Ok(ReceiveMsg::Input { data }) => {
+                                session.write(Bytes::from(data.into_bytes())).await;
+                            }
+                            Ok(ReceiveMsg::Resize { cols, rows, pixel_width, pixel_height }) => {
+                                session.resize(cols, rows, pixel_width, pixel_height);
+                            }
+                            Ok(ReceiveMsg::Ack { bytes }) => {
+                                flow_control_active = true;
+                                unacked_bytes = unacked_bytes.saturating_sub(bytes);
+                            }
+                            Ok(ReceiveMsg::Ping) => {
+                                if send_json(&mut socket, &SendMsg::Pong).await.is_err() {
+                                    break;
+                                }
+                            }
+                            Err(e) => {
+                                clerk::warn!(error = %e, "Failed to parse WebSocket message");
+                            }
+                        }
+                    }
+                    Some(Ok(Message::Close(_))) | None => {
+                        break;
+                    }
+                    Some(Ok(Message::Ping(p))) => {
+                        if socket.send(Message::Pong(p)).await.is_err() {
+                            break;
+                        }
+                    }
+                    Some(Ok(Message::Pong(_))) => {}
+                    Some(Err(e)) => {
+                        clerk::debug!(session = %session.id, error = %e, "WebSocket receive error");
                         break;
                     }
                 }
-                Ok(_) => {
-                    clerk::debug!("PTY reader reached EOF");
+            }
+
+            pty_item = pty_rx.recv(), if !paused => {
+                match pty_item {
+                    Ok(data) => {
+                        if flow_control_active {
+                            unacked_bytes = unacked_bytes.saturating_add(data.len());
+                        }
+                        if socket.send(Message::Binary(data)).await.is_err() {
+                            break;
+                        }
+                    }
+                    Err(broadcast::error::RecvError::Lagged(skipped)) => {
+                        clerk::warn!(session = %session.id, skipped, "WebSocket lagged behind PTY output");
+                    }
+                    Err(broadcast::error::RecvError::Closed) => {
+                        break;
+                    }
+                }
+            }
+
+            changed = exit_rx.changed() => {
+                let exit_code = if changed.is_ok() { *exit_rx.borrow() } else { None };
+                if let Some(code) = exit_code {
+                    // Drain any remaining buffered PTY output before reporting exit.
+                    while let Ok(data) = pty_rx.try_recv() {
+                        if socket.send(Message::Binary(data)).await.is_err() {
+                            break;
+                        }
+                    }
+                    let _ = send_json(&mut socket, &SendMsg::Exit { code }).await;
+                    let _ = socket
+                        .send(Message::Close(Some(CloseFrame {
+                            code: 1000,
+                            reason: "Process exited".into(),
+                        })))
+                        .await;
                     break;
                 }
-                Err(e) => {
-                    clerk::debug!(error = %e, "PTY reader error, closing");
+            }
+
+            _ = keepalive.tick() => {
+                if socket.send(Message::Ping(Bytes::new())).await.is_err() {
                     break;
                 }
             }
         }
 
-        clerk::debug!("PTY reader thread exited");
-    });
-
-    // Async task: drains the channel and forwards to WebSocket
-    tokio::spawn(async move {
-        while let Some(data) = rx.recv().await {
-            clerk::trace!(
-                len = data.len(),
-                bytes = ?data,
-                "PTY -> WS"
-            );
-            if let Err(e) = ws_sender.send(Message::Binary(data)).await {
-                clerk::warn!(error = %e, "Failed to forward PTY output to WebSocket");
-                break;
-            }
-        }
-    });
-
-    // ===== WS → PTY =====
-    clerk::debug!("Entering WS receive loop");
-    while let Some(Ok(msg)) = ws_receiver.next().await {
-        if let Message::Text(text) = msg {
-            clerk::trace!("WS -> PTY: {text}");
-            match ReceiveMsg::parse(text.as_str()) {
-                Ok(ReceiveMsg::Resize {
-                    cols,
-                    rows,
-                    pixel_width,
-                    pixel_height,
-                }) => {
-                    clerk::debug!(cols, rows, pixel_width, pixel_height, "Terminal resize:");
-                    if let Err(e) = pair.master.resize(PtySize {
-                        rows,
-                        cols,
-                        pixel_width,
-                        pixel_height,
-                    }) {
-                        clerk::warn!(error = %e, "Failed to resize PTY");
-                    }
-                }
-                Ok(ReceiveMsg::Input { data }) => {
-                    clerk::trace!("Input: {}", data);
-                    let mut w = tty_writer.lock().await;
-                    if let Err(e) = w.write_all(data.as_bytes()) {
-                        clerk::warn!(error = %e, "Failed to write input to PTY");
-                    }
-                }
-                Err(e) => {
-                    clerk::warn!(error = %e, "Failed to parse WebSocket message");
-                }
-            }
+        if flow_control_active && unacked_bytes < FLOW_LOW_WATERMARK {
+            // Normal resume happens automatically on next loop iteration when !paused.
         }
     }
 
-    clerk::info!("WebSocket disconnected, killing shell process");
-    if let Err(e) = child.kill() {
-        clerk::warn!(error = %e, "Failed to kill shell process");
+    drop(_client_guard);
+    if session.ephemeral {
+        clerk::info!(session = %session.id, "Ephemeral session disconnected, killing shell");
+        state.sessions.remove_ephemeral(&session.id);
     } else {
-        clerk::debug!("Shell process killed");
+        clerk::info!(session = %session.id, "Client detached from persistent session");
     }
+
     Ok(())
 }
+
 #[cfg(test)]
 mod tests {
+    use std::net::SocketAddr;
     use std::sync::Arc;
     use std::time::Duration;
 
+    use axum::http::{StatusCode, header};
     use clap_verbosity_flag::Verbosity;
     use clerk::tracing_subscriber::layer::SubscriberExt;
     use clerk::tracing_subscriber::util::SubscriberInitExt;
@@ -158,15 +276,35 @@ mod tests {
     use rstest::*;
     use tokio::time::timeout;
     use tokio_tungstenite::tungstenite::Message;
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
     use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
     use crate::cli::Args;
     use crate::server::AppContext;
+    use crate::server::auth::AuthState;
+    use crate::server::session::SessionManager;
 
-    // ===== Fixture =====
+    fn make_args(ephemeral: bool, auth: Option<String>) -> Args {
+        Args {
+            host: "127.0.0.1".into(),
+            port: 0,
+            #[cfg(unix)]
+            cmd: vec!["/bin/sh".into()],
+            #[cfg(windows)]
+            cmd: vec!["cmd".into()],
+            working_directory: std::env::temp_dir(),
+            verbose: Verbosity::new(1, 1),
+            ephemeral,
+            session_ttl: 0,
+            max_sessions: 16,
+            scrollback_bytes: 2 * 1024 * 1024,
+            auth,
+            no_qr: true,
+            qr_host: None,
+        }
+    }
 
-    #[fixture]
-    fn state() -> Arc<AppContext> {
+    fn build_state(ephemeral: bool, auth: Option<String>) -> Arc<AppContext> {
         let _ = tracing_subscriber::registry()
             .with(
                 clerk::terminal_layer(true).with_filter(
@@ -181,34 +319,37 @@ mod tests {
             )
             .try_init();
 
+        let args = make_args(ephemeral, auth);
+        let auth_state = AuthState::from_cli(args.auth.as_deref()).unwrap();
+        let sessions = SessionManager::new(&args);
         Arc::new(AppContext {
-            args: Args {
-                port: 0,
-                #[cfg(unix)]
-                cmd: "/bin/sh".into(),
-                #[cfg(windows)]
-                cmd: "cmd".into(),
-                working_directory: std::env::temp_dir(),
-                verbose: Verbosity::new(1, 1),
-            },
+            args,
+            auth: auth_state,
+            sessions,
         })
     }
 
-    /// Watches the WebSocket for ConPTY's initial cursor-position query
-    /// (\x1b[6n) and answers it with a synthetic CPR reply. A real
-    /// terminal emulator (xterm.js) does this automatically; our raw test
-    /// client has to do it manually or `cmd` will stall forever waiting
-    /// for a reply that never comes. On Unix this simply times out
-    /// quickly since `/bin/sh` never sends the query.
+    #[rstest::fixture]
+    #[allow(unused_braces)]
+    fn state() -> Arc<AppContext> {
+        build_state(false, None)
+    }
+
+    #[fixture]
+    #[allow(unused_braces)]
+    fn ephemeral_state() -> Arc<AppContext> {
+        build_state(true, None)
+    }
+
     async fn answer_dsr_if_present(
         ws: &mut WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>,
     ) {
-        let saw_dsr = timeout(Duration::from_millis(500), async {
+        let saw_dsr = timeout(Duration::from_millis(300), async {
             while let Some(Ok(msg)) = ws.next().await {
-                if let Message::Binary(b) = msg {
-                    if b.windows(4).any(|w| w == b"\x1b[6n") {
-                        return true;
-                    }
+                if let Message::Binary(b) = msg
+                    && b.windows(4).any(|w| w == b"\x1b[6n")
+                {
+                    return true;
                 }
             }
             false
@@ -225,7 +366,6 @@ mod tests {
         }
     }
 
-    /// Spin up the axum server on a random port, return the bound address.
     async fn spawn_server(
         state: Arc<AppContext>,
     ) -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {
@@ -233,21 +373,60 @@ mod tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let handle = tokio::spawn(async move {
-            axum::serve(listener, app).await.unwrap();
+            axum::serve(
+                listener,
+                app.into_make_service_with_connect_info::<SocketAddr>(),
+            )
+            .await
+            .unwrap();
         });
         (addr, handle)
     }
 
-    // ===== Tests =====
+    async fn read_session_id(
+        ws: &mut WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>,
+    ) -> String {
+        timeout(Duration::from_secs(2), async {
+            while let Some(Ok(msg)) = ws.next().await {
+                if let Message::Text(txt) = msg
+                    && let Ok(val) = serde_json::from_str::<serde_json::Value>(&txt)
+                    && val.get("kind").and_then(|k| k.as_str()) == Some("session")
+                {
+                    return val["id"].as_str().unwrap().to_owned();
+                }
+            }
+            panic!("did not receive session header");
+        })
+        .await
+        .unwrap()
+    }
 
-    /// Connecting opens a shell and we receive output within 2s
+    async fn collect_until(
+        ws: &mut WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>,
+        marker: &str,
+    ) -> String {
+        timeout(Duration::from_secs(3), async {
+            let mut buf = String::new();
+            while let Some(Ok(msg)) = ws.next().await {
+                if let Message::Binary(b) = msg {
+                    buf.push_str(&String::from_utf8_lossy(&b));
+                    if buf.contains(marker) {
+                        return buf;
+                    }
+                }
+            }
+            buf
+        })
+        .await
+        .unwrap_or_default()
+    }
+
     #[rstest]
     #[tokio::test]
     async fn receives_pty_output_on_connect(state: Arc<AppContext>) {
-        let (addr, _handle) = spawn_server(state).await;
-        clerk::debug!("server started on {addr}");
+        let (addr, _handle) = spawn_server(state.clone()).await;
         let (mut ws, _) = connect_async(format!("ws://{addr}/ws")).await.unwrap();
-
+        let _id = read_session_id(&mut ws).await;
         answer_dsr_if_present(&mut ws).await;
 
         ws.send(Message::Text(
@@ -256,32 +435,34 @@ mod tests {
         .await
         .unwrap();
 
-        // Collect output until we see our marker or timeout
-        let output = timeout(Duration::from_secs(3), async {
-            let mut buf = String::new();
-            while let Some(Ok(msg)) = ws.next().await {
-                if let Message::Binary(b) = msg {
-                    buf.push_str(&String::from_utf8_lossy(&b));
-                    if buf.contains("hello_from_test") {
-                        return buf;
-                    }
-                }
-            }
-            buf
-        })
-        .await
-        .unwrap();
-
+        let output = collect_until(&mut ws, "hello_from_test").await;
+        state.sessions.kill_all();
         assert!(output.contains("hello_from_test"), "got: {output}");
     }
 
-    /// Resize message is accepted without error (no output assertion needed)
+    #[rstest]
+    #[tokio::test]
+    async fn binary_input_is_forwarded(state: Arc<AppContext>) {
+        let (addr, _handle) = spawn_server(state.clone()).await;
+        let (mut ws, _) = connect_async(format!("ws://{addr}/ws")).await.unwrap();
+        let _id = read_session_id(&mut ws).await;
+        answer_dsr_if_present(&mut ws).await;
+
+        ws.send(Message::Binary(b"echo binary_ok\n".to_vec().into()))
+            .await
+            .unwrap();
+
+        let output = collect_until(&mut ws, "binary_ok").await;
+        state.sessions.kill_all();
+        assert!(output.contains("binary_ok"), "got: {output}");
+    }
+
     #[rstest]
     #[tokio::test]
     async fn resize_message_accepted(state: Arc<AppContext>) {
-        let (addr, _handle) = spawn_server(state).await;
+        let (addr, _handle) = spawn_server(state.clone()).await;
         let (mut ws, _) = connect_async(format!("ws://{addr}/ws")).await.unwrap();
-
+        let _id = read_session_id(&mut ws).await;
         answer_dsr_if_present(&mut ws).await;
 
         ws.send(Message::Text(
@@ -290,114 +471,184 @@ mod tests {
         .await
         .unwrap();
 
-        // Server should not close the connection after a resize
         ws.send(Message::Text(
             r#"{"kind":"input","data":"echo still_alive\n"}"#.into(),
         ))
         .await
         .unwrap();
 
-        let output = timeout(Duration::from_secs(2), async {
-            let mut buf = String::new();
-            while let Some(Ok(msg)) = ws.next().await {
-                if let Message::Binary(b) = msg {
-                    buf.push_str(&String::from_utf8_lossy(&b));
-                    if buf.contains("still_alive") {
-                        return buf;
-                    }
-                }
-            }
-            buf
-        })
-        .await
-        .unwrap();
-
+        let output = collect_until(&mut ws, "still_alive").await;
+        state.sessions.kill_all();
         assert!(output.contains("still_alive"), "got: {output}");
     }
 
-    /// Two simultaneous connections get independent shells
     #[rstest]
     #[tokio::test]
-    async fn two_tabs_get_independent_shells(state: Arc<AppContext>) {
-        let (addr, _handle) = spawn_server(state).await;
-
+    async fn persist_reconnect_replays_output_and_keeps_shell(state: Arc<AppContext>) {
+        let (addr, _handle) = spawn_server(state.clone()).await;
         let (mut ws1, _) = connect_async(format!("ws://{addr}/ws")).await.unwrap();
-        let (mut ws2, _) = connect_async(format!("ws://{addr}/ws")).await.unwrap();
-
+        let session_id = read_session_id(&mut ws1).await;
         answer_dsr_if_present(&mut ws1).await;
-        answer_dsr_if_present(&mut ws2).await;
 
-        ws1.send(Message::Text(
-            r#"{"kind":"input","data":"echo tab1_marker\n"}"#.into(),
+        ws1.send(Message::Binary(
+            b"export PERSIST_VAR=alive42\n".to_vec().into(),
         ))
         .await
         .unwrap();
-        ws2.send(Message::Text(
-            r#"{"kind":"input","data":"echo tab2_marker\n"}"#.into(),
-        ))
-        .await
-        .unwrap();
+        let _ = collect_until(&mut ws1, "PERSIST_VAR=alive42").await;
 
-        async fn collect(
-            ws: &mut tokio_tungstenite::WebSocketStream<
-                tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>,
-            >,
-            marker: &str,
-        ) -> String {
-            timeout(Duration::from_secs(2), async {
-                let mut buf = String::new();
-                while let Some(Ok(Message::Binary(b))) = ws.next().await {
-                    buf.push_str(&String::from_utf8_lossy(&b));
-                    if buf.contains(marker) {
-                        return buf;
-                    }
-                }
-                buf
-            })
+        // Close first WebSocket (simulates closing browser tab)
+        ws1.close(None).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+
+        // Reconnect to the same session
+        let (mut ws2, _) = connect_async(format!("ws://{addr}/ws?session={session_id}"))
             .await
-            .unwrap_or_default()
-        }
+            .unwrap();
+        let reattached_id = read_session_id(&mut ws2).await;
+        assert_eq!(reattached_id, session_id);
 
-        let out1 = collect(&mut ws1, "tab1_marker").await;
-        let out2 = collect(&mut ws2, "tab2_marker").await;
+        let replay = collect_until(&mut ws2, "PERSIST_VAR=alive42").await;
+        assert!(replay.contains("PERSIST_VAR=alive42"), "replay: {replay}");
 
-        assert!(out1.contains("tab1_marker"), "ws1 got: {out1}");
-        assert!(out2.contains("tab2_marker"), "ws2 got: {out2}");
-        // Crucially, neither should see the other's marker
-        assert!(!out1.contains("tab2_marker"));
-        assert!(!out2.contains("tab1_marker"));
+        ws2.send(Message::Binary(b"echo $PERSIST_VAR\n".to_vec().into()))
+            .await
+            .unwrap();
+        let out = collect_until(&mut ws2, "alive42").await;
+        assert!(out.contains("alive42"), "got: {out}");
+
+        state.sessions.kill_all();
     }
 
-    /// Closing the WebSocket kills the child process (no zombie)
     #[rstest]
     #[tokio::test]
-    async fn child_killed_on_disconnect(state: Arc<AppContext>) {
-        let (addr, _handle) = spawn_server(state).await;
+    async fn ephemeral_kills_child_on_disconnect(ephemeral_state: Arc<AppContext>) {
+        let (addr, _handle) = spawn_server(ephemeral_state).await;
         let (mut ws, _) = connect_async(format!("ws://{addr}/ws")).await.unwrap();
-
+        let _id = read_session_id(&mut ws).await;
         answer_dsr_if_present(&mut ws).await;
 
-        // Get a shell prompt so we know the process is running
         ws.send(Message::Text(
             r#"{"kind":"input","data":"echo ready\n"}"#.into(),
         ))
         .await
         .unwrap();
-        timeout(Duration::from_secs(2), async {
-            while let Some(Ok(Message::Binary(b))) = ws.next().await {
-                if String::from_utf8_lossy(&b).contains("ready") {
-                    break;
+        let out = collect_until(&mut ws, "ready").await;
+        assert!(out.contains("ready"));
+
+        ws.close(None).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+
+    #[rstest]
+    #[tokio::test]
+    async fn natural_exit_notifies_client(state: Arc<AppContext>) {
+        let (addr, _handle) = spawn_server(state.clone()).await;
+        let (mut ws, _) = connect_async(format!("ws://{addr}/ws")).await.unwrap();
+        let _id = read_session_id(&mut ws).await;
+        answer_dsr_if_present(&mut ws).await;
+
+        ws.send(Message::Binary(b"exit 0\n".to_vec().into()))
+            .await
+            .unwrap();
+
+        let saw_exit = timeout(Duration::from_secs(3), async {
+            while let Some(Ok(msg)) = ws.next().await {
+                if let Message::Text(txt) = msg
+                    && let Ok(val) = serde_json::from_str::<serde_json::Value>(&txt)
+                    && val.get("kind").and_then(|k| k.as_str()) == Some("exit")
+                {
+                    return true;
                 }
             }
+            false
         })
         .await
-        .unwrap();
+        .unwrap_or(false);
 
-        // Close — handle_socket should call child.kill()
+        assert!(saw_exit, "expected exit notification from server");
+        state.sessions.kill_all();
+    }
+
+    #[tokio::test]
+    async fn auth_blocks_unauthenticated_and_allows_cookie() {
+        let state = build_state(false, Some("token:topsecret".into()));
+        let (addr, _handle) = spawn_server(state.clone()).await;
+
+        // Unauthenticated WS upgrade fails with 401
+        let err = connect_async(format!("ws://{addr}/ws")).await.unwrap_err();
+        let msg = err.to_string();
+        assert!(msg.contains("401"), "expected 401, got: {msg}");
+
+        // Login via HTTP router directly to obtain cookie
+        let cookie = state.auth.create_session_cookie_header();
+        let cookie_pair = cookie.split(';').next().unwrap().to_owned();
+
+        let mut req = format!("ws://{addr}/ws").into_client_request().unwrap();
+        req.headers_mut()
+            .insert(header::COOKIE, cookie_pair.parse().unwrap());
+        let (mut ws, _) = connect_async(req).await.unwrap();
+        let _id = read_session_id(&mut ws).await;
         ws.close(None).await.unwrap();
 
-        // Give the server a moment to reap
-        tokio::time::sleep(Duration::from_millis(200)).await;
-        // If we get here without hanging, the child was cleaned up
+        // Cross-origin WS rejected with 403
+        let mut evil_req = format!("ws://{addr}/ws").into_client_request().unwrap();
+        evil_req
+            .headers_mut()
+            .insert(header::COOKIE, cookie_pair.parse().unwrap());
+        evil_req
+            .headers_mut()
+            .insert(header::ORIGIN, "https://evil.example".parse().unwrap());
+        let evil_err = connect_async(evil_req).await.unwrap_err();
+        assert!(evil_err.to_string().contains("403"), "got: {evil_err}");
+
+        state.sessions.kill_all();
+    }
+
+    #[tokio::test]
+    async fn rest_session_crud_works() {
+        use axum::extract::{Path, State};
+        use axum::http::HeaderMap;
+        use axum::response::IntoResponse;
+
+        let state = build_state(false, None);
+        let headers = HeaderMap::new();
+
+        // Create session
+        let res = crate::server::api::create_session(
+            State(state.clone()),
+            headers.clone(),
+            Some(axum::Json(crate::server::api::CreateSessionRequest {
+                name: Some("work".into()),
+            })),
+        )
+        .await
+        .into_response();
+        assert_eq!(res.status(), StatusCode::CREATED);
+        let body = axum::body::to_bytes(res.into_body(), 1024 * 64)
+            .await
+            .unwrap();
+        let created: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        let id = created["id"].as_str().unwrap().to_owned();
+        assert_eq!(created["name"].as_str().unwrap(), "work");
+
+        // Rename session
+        let res = crate::server::api::rename_session(
+            State(state.clone()),
+            headers.clone(),
+            Path(id.clone()),
+            axum::Json(crate::server::api::RenameSessionRequest {
+                name: "renamed".into(),
+            }),
+        )
+        .await
+        .into_response();
+        assert_eq!(res.status(), StatusCode::OK);
+
+        // Delete session
+        let res = crate::server::api::delete_session(State(state), headers, Path(id))
+            .await
+            .into_response();
+        assert_eq!(res.status(), StatusCode::OK);
     }
 }

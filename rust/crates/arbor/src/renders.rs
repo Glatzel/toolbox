@@ -40,7 +40,7 @@ struct OwnedFrame<'a, T: IOwnedTree + 'a> {
     is_first: bool,
 }
 
-struct StyledFrame<'a, 'b, T: IStyledOwnedTree + 'a, I: IIndent + 'b> {
+struct StyledFrame<'a, 'b, T: IStyledOwnedTree + 'a, I: IIndent> {
     iter: Peekable<T::Leaves<'a>>,
     prefix_len: usize,
     is_first: bool,
@@ -400,7 +400,7 @@ where
     }
 }
 
-fn drain_styled_stack<'a: 'b, 'b, I, L>(
+fn drain_styled_stack<'a, 'b, I, L>(
     f: &mut fmt::Formatter<'_>,
     stack: &mut Vec<StyledFrame<'a, 'b, L, I>>,
     prefix: &mut String,
@@ -409,7 +409,7 @@ fn drain_styled_stack<'a: 'b, 'b, I, L>(
 ) -> fmt::Result
 where
     I: IIndent + 'b,
-    L: IStyledOwnedTree<Indent = I, Leaf = L> + 'a,
+    L: IStyledOwnedTree<Indent = I, Leaf = L> + 'a, 'a: 'b,
 {
     while let Some(frame) = stack.last_mut() {
         if let Some(leaf) = frame.iter.next() {

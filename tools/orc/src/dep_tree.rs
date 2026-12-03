@@ -58,9 +58,7 @@ impl AncestorNode {
         false
     }
 
-    fn push(parent: Option<Rc<Self>>, path: PathBuf) -> Rc<Self> {
-        Rc::new(Self { path, parent })
-    }
+    fn push(parent: Option<Rc<Self>>, path: PathBuf) -> Rc<Self> { Rc::new(Self { path, parent }) }
 }
 
 /// Shared configuration and caches for a single dependency scan.
@@ -81,8 +79,7 @@ impl ScanContext {
         #[cfg(target_os = "linux")]
         let env_var = "LD_LIBRARY_PATH";
 
-        let env_paths = env::var_os(env_var)
-            .map_or_default(|v| env::split_paths(&v).collect());
+        let env_paths = env::var_os(env_var).map_or_default(|v| env::split_paths(&v).collect());
 
         Self::with_env_paths(limit, show_option, env_paths)
     }
@@ -255,14 +252,14 @@ impl ScanContext {
         binary_path: &Path,
         binary_base: &Path,
         current_depth: usize,
-        ancestors: &Option<Rc<AncestorNode>>,
+        ancestors: Option<&Rc<AncestorNode>>,
     ) -> (bool, bool) {
         if self.exceeds_limit(current_depth, 1) {
             return (false, false);
         }
 
         let canon = self.canonicalize_cached(binary_path);
-        if AncestorNode::contains(ancestors.as_ref(), &canon) {
+        if AncestorNode::contains(ancestors, &canon) {
             return (false, true);
         }
 
@@ -286,7 +283,7 @@ impl ScanContext {
             return (false, false);
         }
 
-        let next_ancestors = Some(AncestorNode::push(ancestors.clone(), canon.clone()));
+        let next_ancestors = Some(AncestorNode::push(ancestors.cloned(), canon.clone()));
         let mut any_cycle = false;
 
         for dll in &info.imports {
@@ -314,7 +311,7 @@ impl ScanContext {
                     &dll_base.join(dll),
                     &dll_base,
                     current_depth + 1,
-                    &next_ancestors,
+                    next_ancestors.as_ref(),
                 );
                 if child_missing {
                     self.missing_cache
@@ -555,7 +552,7 @@ impl DepTree {
                 &dll_base.join(dll),
                 &dll_base,
                 self.depth + 1,
-                &self.ancestors,
+                self.ancestors.as_ref(),
             );
 
             if has_missing {
@@ -688,7 +685,8 @@ mod tests {
         assert!(rendered.contains("mid2.so"));
         assert!(rendered.contains("missing.so"));
 
-        // With limit=2, depth-3 missing.so is outside the limit, so mid1.so has no missing deps within limit.
+        // With limit=2, depth-3 missing.so is outside the limit, so mid1.so has
+        // no missing deps within limit.
         let ctx_limit_2 = Rc::new(ScanContext::with_env_paths(
             2,
             ShowOption::Missing,

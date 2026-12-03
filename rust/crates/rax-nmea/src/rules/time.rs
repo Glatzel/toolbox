@@ -6,14 +6,47 @@ use rax::error::RuleError;
 use rax::text::IRule;
 
 use super::UNTIL_COMMA_DISCARD;
-fn parse_field(res: &str, range: core::ops::Range<usize>, label: &str) -> Result<i8, RuleError> {
-    let s = res.get(range).ok_or_else(|| RuleError {
-        reason: format!("Missing {label} field.").into(),
-    })?;
+use crate::utils::parse_2digits_i8;
 
-    s.parse::<i8>().map_err(|_| RuleError {
-        reason: format!("Failed to parse {label} field.").into(),
-    })
+const POW10_I32: [i32; 10] = [
+    1,
+    10,
+    100,
+    1_000,
+    10_000,
+    100_000,
+    1_000_000,
+    10_000_000,
+    100_000_000,
+    1_000_000_000,
+];
+
+#[inline]
+fn parse_field(bytes: &[u8], start: usize, label: &str) -> Result<i8, RuleError> {
+    let Some(pair) = bytes.get(start..start + 2) else {
+        return Err(RuleError::new(format!("Missing {label} field.")));
+    };
+    parse_2digits_i8(pair[0], pair[1])
+        .ok_or_else(|| RuleError::new(format!("Failed to parse {label} field.")))
+}
+
+#[inline]
+fn parse_frac_nanos(frac: &str) -> Result<i32, RuleError> {
+    if frac.len() > 9 {
+        return Err(RuleError::from_static("Nano field has too many digits."));
+    }
+    let bytes = frac.as_bytes();
+    if bytes.is_empty() {
+        return Err(RuleError::from_static("Failed to parse nano field."));
+    }
+    let mut val: i32 = 0;
+    for &b in bytes {
+        if !b.is_ascii_digit() {
+            return Err(RuleError::from_static("Failed to parse nano field."));
+        }
+        val = val * 10 + i32::from(b - b'0');
+    }
+    Ok(val * POW10_I32[9 - bytes.len()])
 }
 /// Parses an NMEA time field in the `hhmmss.sss` format.
 ///
@@ -36,47 +69,29 @@ impl rax::text::IFlowRule<true> for NmeaTime {
     /// or second components cannot be parsed, if the fractional seconds have
     /// more than nine digits, or if the components do not form a valid
     /// [`Time`].
+    #[inline]
     fn apply<'a>(&self, input: &'a str) -> Result<(Self::Output<'a>, usize), RuleError> {
         let Ok((res, advanced)) = UNTIL_COMMA_DISCARD.apply(input) else {
-            return Err(RuleError {
-                reason: "Missing time string.".into(),
-            });
+            return Err(RuleError::from_static("Missing time string."));
         };
         if res.is_empty() {
             return Ok((None, advanced));
         }
 
         let nanos = match res.get(7..) {
-            Some(frac) => {
-                if frac.len() > 9 {
-                    return Err(RuleError {
-                        reason: "Nano field has too many digits.".into(),
-                    });
-                }
-                let digits = u32::try_from(frac.len()).map_err(|_| RuleError {
-                    reason: "Nano field has too many digits.".into(),
-                })?;
-                if let Ok(frac) = frac.parse::<i32>() {
-                    frac * (1_000_000_000 / 10_i32.pow(digits))
-                } else {
-                    return Err(RuleError {
-                        reason: "Failed to parse nano field.".into(),
-                    });
-                }
-            }
+            Some(frac) => parse_frac_nanos(frac)?,
             None => 0,
         };
 
-        let hour = parse_field(res, 0..2, "hour")?;
-        let min = parse_field(res, 2..4, "minute")?;
-        let sec = parse_field(res, 4..6, "second")?;
+        let bytes = res.as_bytes();
+        let hour = parse_field(bytes, 0, "hour")?;
+        let min = parse_field(bytes, 2, "minute")?;
+        let sec = parse_field(bytes, 4, "second")?;
 
         let t = match Time::new(hour, min, sec, nanos) {
             Ok(t) => t,
             Err(e) => {
-                return Err(RuleError {
-                    reason: format!("Failed to parse time field: {e}").into(),
-                });
+                return Err(RuleError::new(format!("Failed to parse time field: {e}")));
             }
         };
         Ok((Some(t), advanced))

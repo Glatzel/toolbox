@@ -51,6 +51,10 @@ pub enum UntilMode {
     #[strum(serialize = "keep_right")]
     KeepInRest,
 }
+#[cold]
+#[inline(never)]
+fn invalid_split() -> ! { panic!("invalid UTF-8 split bounds") }
+
 impl UntilMode {
     /// Splits `input` around a delimiter that starts at byte index `left` and
     /// spans `length` bytes, according to this mode.
@@ -61,10 +65,10 @@ impl UntilMode {
     /// `consumed` is the number of bytes taken from the start of `input`. The
     /// remainder is the slice `&input[consumed..]`.
     ///
-    /// # Notes
+    /// # Panics
     ///
-    /// `left` and `left + length` must be valid UTF-8 boundary indices within
-    /// `input`; the implementation slices without bounds or boundary checks.
+    /// Panics if `left` or `left + length` is out of bounds or does not lie on
+    /// a valid UTF-8 character boundary within `input`.
     ///
     /// # Examples
     ///
@@ -75,16 +79,21 @@ impl UntilMode {
     /// assert_eq!(prefix, "a");
     /// assert_eq!(consumed, 2);
     /// ```
+    #[inline(always)]
     pub fn split_str(self, input: &str, left: usize, length: usize) -> (&str, usize) {
-        unsafe {
-            match self {
-                Self::Discard => (input.get_unchecked(..left), left + length),
-                Self::KeepInOutput => {
-                    let idx = left + length;
-                    (input.get_unchecked(..idx), idx)
-                }
-                Self::KeepInRest => (input.get_unchecked(..left), left),
+        match self {
+            Self::Discard => input
+                .get(..left)
+                .map_or_else(|| invalid_split(), |prefix| (prefix, left + length)),
+            Self::KeepInOutput => {
+                let idx = left + length;
+                input
+                    .get(..idx)
+                    .map_or_else(|| invalid_split(), |prefix| (prefix, idx))
             }
+            Self::KeepInRest => input
+                .get(..left)
+                .map_or_else(|| invalid_split(), |prefix| (prefix, left)),
         }
     }
 }

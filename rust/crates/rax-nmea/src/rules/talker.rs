@@ -1,5 +1,3 @@
-use core::str::FromStr;
-
 use rax::error::RuleError;
 use rax::text::{IGlobalRule, IRule};
 
@@ -21,17 +19,11 @@ impl IGlobalRule<true> for NmeaTalker {
     ///
     /// Returns a [`RuleError`] if the input is too short or the talker is not
     /// recognized.
+    #[inline]
     fn apply<'a>(&self, input: &'a str) -> Result<Self::Output<'a>, RuleError> {
-        let s = input.get(1..3).ok_or_else(|| RuleError {
-            reason: "missing talker".into(),
-        })?;
-        Talker::from_str(s).map_or_else(
-            |_| {
-                Err(RuleError {
-                    reason: "unknown talker".into(),
-                })
-            },
-            Ok,
-        )
+        let Some(s) = input.get(1..3) else {
+            return Err(RuleError::from_static("missing talker"));
+        };
+        Talker::from_bytes(s.as_bytes()).ok_or_else(|| RuleError::from_static("unknown talker"))
     }
 }

@@ -3,14 +3,28 @@ use core::str::FromStr;
 use derive_getters::Getters;
 use jiff::civil::Time;
 use rax::text::StrParser;
+use rax::text::rules::ByteCount;
 
 use crate::RaxNmeaError;
 use crate::common::SystemId;
 use crate::rules::{
     NmeaTime, UNTIL_COMMA_DISCARD, UNTIL_COMMA_KEEP_RIGHT, UNTIL_COMMA_OR_STAR_KEEP_RIGHT,
-    UNTIL_M_DISCARD, UNTIL_STAR_DISCARD,
+    UNTIL_STAR_DISCARD,
 };
-use crate::utils::ParseOptionPrimitive;
+use crate::utils::{ParseOptionPrimitive, skip_optional_comma};
+
+#[inline]
+fn skip_unit_m_and_comma(parser: &mut StrParser<'_>) {
+    let rest = parser.rest_str();
+    if rest.starts_with(",M,") {
+        let _ = parser.skip(&ByteCount::<3, true>);
+    } else if rest.starts_with(",M") {
+        let _ = parser.skip(&ByteCount::<2, true>);
+        skip_optional_comma(parser);
+    } else if rest.starts_with(',') {
+        let _ = parser.skip(&ByteCount::<1, true>);
+    }
+}
 
 /// GNSS satellite fault detection
 ///
@@ -58,43 +72,56 @@ impl FromStr for Gbs {
         let mut parser = StrParser::new(input);
         let time = parser.skip(&UNTIL_COMMA_DISCARD)?.take(&NmeaTime)?;
         let err_lat = parser.take(&UNTIL_COMMA_KEEP_RIGHT)?.parse_option()?;
-        let _ = parser.skip(&UNTIL_M_DISCARD);
-        let _ = parser.skip(&UNTIL_COMMA_DISCARD);
+        skip_unit_m_and_comma(&mut parser);
 
         let err_lon = parser.take(&UNTIL_COMMA_KEEP_RIGHT)?.parse_option()?;
-        let _ = parser.skip(&UNTIL_M_DISCARD);
-        let _ = parser.skip(&UNTIL_COMMA_DISCARD);
+        skip_unit_m_and_comma(&mut parser);
 
         let err_alt = parser.take(&UNTIL_COMMA_KEEP_RIGHT)?.parse_option()?;
-        let _ = parser.skip(&UNTIL_M_DISCARD);
-        let _ = parser.skip(&UNTIL_COMMA_DISCARD);
+        skip_unit_m_and_comma(&mut parser);
 
-        let svid = parser
-            .take(&UNTIL_COMMA_OR_STAR_KEEP_RIGHT)?
-            .parse_option()?;
-        let _ = parser.skip(&UNTIL_COMMA_DISCARD);
-
-        let prob = parser
-            .take(&UNTIL_COMMA_OR_STAR_KEEP_RIGHT)?
-            .parse_option()?;
-        let _ = parser.skip(&UNTIL_COMMA_DISCARD);
-
-        let bias = parser
-            .take(&UNTIL_COMMA_OR_STAR_KEEP_RIGHT)?
-            .parse_option()?;
-        let _ = parser.skip(&UNTIL_COMMA_DISCARD);
-
-        let std_dev = parser
-            .take(&UNTIL_COMMA_OR_STAR_KEEP_RIGHT)?
-            .parse_option()?;
-        let _ = parser.skip(&UNTIL_COMMA_DISCARD);
-
-        let system_id = parser
-            .take(&UNTIL_COMMA_OR_STAR_KEEP_RIGHT)?
-            .parse_option()?;
-        let _ = parser.skip(&UNTIL_COMMA_DISCARD);
-
-        let signal_id = parser.take(&UNTIL_STAR_DISCARD)?.parse_option()?;
+        let (svid, prob, bias, std_dev, system_id, signal_id) =
+            if parser.rest_str().starts_with('*') {
+                (None, None, None, None, None, None)
+            } else {
+                let svid = parser
+                    .take(&UNTIL_COMMA_OR_STAR_KEEP_RIGHT)?
+                    .parse_option()?;
+                let prob = if skip_optional_comma(&mut parser) {
+                    parser
+                        .take(&UNTIL_COMMA_OR_STAR_KEEP_RIGHT)?
+                        .parse_option()?
+                } else {
+                    None
+                };
+                let bias = if skip_optional_comma(&mut parser) {
+                    parser
+                        .take(&UNTIL_COMMA_OR_STAR_KEEP_RIGHT)?
+                        .parse_option()?
+                } else {
+                    None
+                };
+                let std_dev = if skip_optional_comma(&mut parser) {
+                    parser
+                        .take(&UNTIL_COMMA_OR_STAR_KEEP_RIGHT)?
+                        .parse_option()?
+                } else {
+                    None
+                };
+                let system_id = if skip_optional_comma(&mut parser) {
+                    parser
+                        .take(&UNTIL_COMMA_OR_STAR_KEEP_RIGHT)?
+                        .parse_option()?
+                } else {
+                    None
+                };
+                let signal_id = if skip_optional_comma(&mut parser) {
+                    parser.take(&UNTIL_STAR_DISCARD)?.parse_option()?
+                } else {
+                    None
+                };
+                (svid, prob, bias, std_dev, system_id, signal_id)
+            };
 
         Ok(Self {
             time,

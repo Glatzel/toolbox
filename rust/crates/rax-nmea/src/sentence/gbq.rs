@@ -1,11 +1,10 @@
-extern crate alloc;
-use alloc::string::String;
 use core::str::FromStr;
 
 use derive_getters::Getters;
 use rax::text::StrParser;
 
 use crate::RaxNmeaError;
+use crate::common::SmallString;
 use crate::rules::{UNTIL_COMMA_DISCARD, UNTIL_STAR_DISCARD};
 use crate::utils::ParseOptionPrimitive;
 
@@ -14,7 +13,7 @@ use crate::utils::ParseOptionPrimitive;
 #[derive(Debug, Clone, Getters)]
 pub struct Gbq {
     /// Message ID of the message to be polled
-    msg_id: Option<String>,
+    msg_id: Option<SmallString>,
 }
 impl FromStr for Gbq {
     type Err = RaxNmeaError;

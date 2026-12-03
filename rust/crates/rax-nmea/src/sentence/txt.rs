@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::RaxNmeaError;
 use crate::rules::{UNTIL_COMMA_DISCARD, UNTIL_NEW_LINE_DISCARD, UNTIL_STAR_DISCARD};
+use crate::utils::{FastParse, count_lines_fast};
 
 /// Type of message carried in a TXT sentence.
 ///
@@ -45,19 +46,22 @@ impl FromStr for Txt {
     fn from_str(input: &str) -> Result<Self, RaxNmeaError> {
         let mut parser = StrParser::new(input);
 
-        let mut infos = Vec::new();
-        for _ in 0..parser.full_str().lines().count() {
-            let txt_type = parser
+        let line_count = count_lines_fast(parser.full_str());
+        let mut infos = Vec::with_capacity(line_count);
+        for i in 0..line_count {
+            let txt_str = parser
                 .skip(&UNTIL_COMMA_DISCARD)?
                 .skip(&UNTIL_COMMA_DISCARD)?
                 .skip(&UNTIL_COMMA_DISCARD)?
-                .take(&UNTIL_COMMA_DISCARD)?
-                .parse::<TxtType>()?;
+                .take(&UNTIL_COMMA_DISCARD)?;
+            let txt_type = TxtType::fast_parse(txt_str)?;
 
             let info = parser.take(&UNTIL_STAR_DISCARD)?.to_string();
 
             infos.push((txt_type, info));
-            let _ = parser.skip(&UNTIL_NEW_LINE_DISCARD);
+            if i + 1 < line_count {
+                let _ = parser.skip(&UNTIL_NEW_LINE_DISCARD);
+            }
         }
 
         Ok(Self { message: infos })

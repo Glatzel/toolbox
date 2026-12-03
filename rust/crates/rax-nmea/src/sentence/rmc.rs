@@ -10,7 +10,7 @@ use crate::rules::{
     NmeaCoord, NmeaDate, NmeaDegree, NmeaTime, UNTIL_COMMA_DISCARD, UNTIL_COMMA_OR_STAR_KEEP_RIGHT,
     UNTIL_STAR_DISCARD,
 };
-use crate::utils::ParseOptionPrimitive;
+use crate::utils::{ParseOptionPrimitive, skip_optional_comma};
 /// Navigational status reported in the RMC sentence.
 #[derive(Debug, PartialEq, Eq, Clone, strum::EnumString, strum::AsRefStr)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -89,8 +89,11 @@ impl FromStr for Rmc {
         let pos_mode = parser
             .take(&UNTIL_COMMA_OR_STAR_KEEP_RIGHT)?
             .parse_option()?;
-        let _ = parser.take(&UNTIL_COMMA_DISCARD);
-        let nav_status = parser.take(&UNTIL_STAR_DISCARD)?.parse_option()?;
+        let nav_status = if skip_optional_comma(&mut parser) {
+            parser.take(&UNTIL_STAR_DISCARD)?.parse_option()?
+        } else {
+            None
+        };
 
         Ok(Self {
             time,

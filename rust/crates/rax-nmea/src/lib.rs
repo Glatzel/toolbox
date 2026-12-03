@@ -36,6 +36,7 @@
 //! [`Option`]: core::option::Option
 
 #![no_std]
+#![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
 /// Shared NMEA enumerations such as talkers, sentence identifiers, and status

@@ -27,39 +27,48 @@ pub enum Verb {
 pub struct StrParser<'a> {
     /// The full input string.
     full: &'a str,
-    /// Pointer to the remaining unconsumed portion of the input.
-    cursor: usize,
+    /// The remaining unconsumed portion of the input.
+    rest: &'a str,
 }
 
 impl<'a> StrParser<'a> {
     /// Creates a parser over `input`, with the cursor at the start.
+    #[inline]
     pub fn new<S>(input: &'a S) -> Self
     where
         S: AsRef<str> + ?Sized,
     {
         let s = input.as_ref();
-        Self { full: s, cursor: 0 }
+        Self { full: s, rest: s }
     }
 
     /// Replaces the parsed input and resets the cursor to the start.
+    #[inline]
     pub const fn set_str(&mut self, input: &'a str) -> &mut Self {
         self.full = input;
-        self.cursor = 0;
+        self.rest = input;
         self
     }
 
     /// Returns the full input string.
+    #[inline]
     pub const fn full_str(&self) -> &str { self.full }
 
     /// Returns the remaining unparsed portion of the input.
-    pub fn rest_str(&self) -> &str { unsafe { self.full.get_unchecked(self.cursor..) } }
+    #[inline]
+    pub const fn rest_str(&self) -> &str { self.rest }
 
     /// Resets the parser to the start of the input.
+    #[inline]
     pub const fn reset(&mut self) -> &mut Self {
-        self.cursor = 0;
+        self.rest = self.full;
         self
     }
 }
+
+#[cold]
+#[inline(never)]
+fn invalid_advance() -> ! { panic!("flow rule returned an invalid UTF-8 advance offset") }
 
 impl Default for StrParser<'_> {
     fn default() -> Self { Self::new("") }
@@ -78,16 +87,20 @@ impl<'a> StrParser<'a> {
     /// Returns a [`VerbError`] wrapping the rule's
     /// [`RuleError`](crate::error::RuleError) if `rule` does not match, leaving
     /// the cursor unchanged.
+    #[inline]
     pub fn take<R, const IS_ASCII: bool>(&mut self, rule: &R) -> Result<R::Output<'a>, VerbError>
     where
         R: IFlowRule<IS_ASCII>,
     {
-        match rule.apply(unsafe { self.full.get_unchecked(self.cursor..) }) {
+        match rule.apply(self.rest) {
             Ok((v, advanced)) => {
-                self.cursor += advanced;
+                match self.rest.get(advanced..) {
+                    Some(next) => self.rest = next,
+                    None => invalid_advance(),
+                }
                 Ok(v)
             }
-            Err(e) => Err(e.to_verb::<R>(Verb::Take, self.rest_str())),
+            Err(e) => Err(e.to_verb::<R>(Verb::Take, self.rest)),
         }
     }
 
@@ -102,16 +115,20 @@ impl<'a> StrParser<'a> {
     ///
     /// Returns a [`VerbError`] if `rule` does not match, leaving the cursor
     /// unchanged.
+    #[inline]
     pub fn skip<R, const IS_ASCII: bool>(&mut self, rule: &R) -> Result<&mut Self, VerbError>
     where
         R: IFlowRule<IS_ASCII>,
     {
-        match rule.apply(unsafe { self.full.get_unchecked(self.cursor..) }) {
+        match rule.apply(self.rest) {
             Ok((_, advanced)) => {
-                self.cursor += advanced;
+                match self.rest.get(advanced..) {
+                    Some(next) => self.rest = next,
+                    None => invalid_advance(),
+                }
                 Ok(self)
             }
-            Err(e) => Err(e.to_verb::<R>(Verb::Skip, self.rest_str())),
+            Err(e) => Err(e.to_verb::<R>(Verb::Skip, self.rest)),
         }
     }
 
@@ -127,6 +144,7 @@ impl<'a> StrParser<'a> {
     /// # Errors
     ///
     /// Returns a [`VerbError`] if `rule` does not match.
+    #[inline]
     pub fn global<R, const IS_ASCII: bool>(
         input: &'a str,
         rule: &R,

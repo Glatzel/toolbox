@@ -16,6 +16,52 @@ pub struct NmeaValidate;
 
 impl IRule for NmeaValidate {}
 
+#[inline]
+const fn hex_nibble(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+#[cold]
+fn validate_slow(line: &str) -> Result<(), RuleError> {
+    if !line.starts_with('$') {
+        return Err(RuleError::new(format!(
+            "Invalid sentence prefix: expected '$', got '{line}'"
+        )));
+    }
+
+    let Some(star_pos) = line.find('*') else {
+        return Err(RuleError::new(format!(
+            "Missing checksum delimiter: expected '*', got '{line}'"
+        )));
+    };
+
+    let (data, checksum_str) = line[1..].split_at(star_pos - 1);
+    let checksum_str = &checksum_str[1..];
+
+    if checksum_str.len() != 2 {
+        return Err(RuleError::new(format!(
+            "Invalid checksum length: expected 2, got {}",
+            checksum_str.len()
+        )));
+    }
+
+    let Ok(expected) = u8::from_str_radix(checksum_str, 16) else {
+        return Err(RuleError::from_static("Invalid hex checksum"));
+    };
+
+    let calculated = data.bytes().fold(0_u8, |acc, b| acc ^ b);
+    if calculated != expected {
+        return Err(RuleError::from_static("Checksum mismatch"));
+    }
+
+    Ok(())
+}
+
 impl rax::text::IGlobalRule<true> for NmeaValidate {
     type Output<'a> = ();
 
@@ -26,59 +72,44 @@ impl rax::text::IGlobalRule<true> for NmeaValidate {
     /// Returns a [`RuleError`] if the `$` prefix, the `*` delimiter, or a
     /// two-digit hexadecimal checksum is missing, or if the checksum does not
     /// match the payload.
+    #[inline]
     fn apply<'a>(&self, input: &'a str) -> Result<Self::Output<'a>, RuleError> {
-        let line = input.trim_end();
-
-        // Check if the sentence starts with '$'.
-        if !line.starts_with('$') {
-            return Err(RuleError {
-                reason: format!("Invalid sentence prefix: expected '$', got '{line}'").into(),
-            });
+        let bytes = input.as_bytes();
+        let mut end = bytes.len();
+        while end > 0 && bytes[end - 1].is_ascii_whitespace() {
+            end -= 1;
         }
-
-        // Find the position of the '*' checksum delimiter.
-        let Some(star_pos) = line.find('*') else {
-            return Err(RuleError {
-                reason: format!("Missing checksum delimiter: expected '*', got '{line}'").into(),
-            });
+        let trimmed_len = if end > 0 && bytes[end - 1] >= 0x80 {
+            input[..end].trim_end().len()
+        } else {
+            end
         };
+        let line = &input[..trimmed_len];
+        let lb = line.as_bytes();
 
-        // Split the input into data and checksum string.
-        let (data, checksum_str) = line[1..].split_at(star_pos - 1); // skip $
-        let checksum_str = &checksum_str[1..];
-
-        // Check that the checksum string is exactly 2 characters.
-        if checksum_str.len() != 2 {
-            return Err(RuleError {
-                reason: format!(
-                    "Invalid checksum length: expected 2, got {}",
-                    checksum_str.len()
-                )
-                .into(),
-            });
-        }
-
-        // Parse the expected checksum from hex.
-        let expected = match u8::from_str_radix(checksum_str, 16) {
-            Ok(v) => v,
-            Err(_e) => {
-                return Err(RuleError {
-                    reason: "Invalid hex checksum".into(),
-                });
+        if lb.len() >= 4 && lb[0] == b'$' && lb[lb.len() - 3] == b'*' {
+            let payload = &lb[1..lb.len() - 3];
+            let mut calculated = 0_u8;
+            let mut has_star = false;
+            for &b in payload {
+                calculated ^= b;
+                has_star |= b == b'*';
             }
-        };
-
-        // Calculate the checksum by XOR'ing all data bytes.
-        let calculated = data.bytes().fold(0_u8, |acc, b| acc ^ b);
-
-        // Compare calculated and expected checksums.
-        if calculated != expected {
-            return Err(RuleError {
-                reason: "Checksum mismatch".into(),
-            });
+            if !has_star {
+                let (Some(hi), Some(lo)) =
+                    (hex_nibble(lb[lb.len() - 2]), hex_nibble(lb[lb.len() - 1]))
+                else {
+                    return Err(RuleError::from_static("Invalid hex checksum"));
+                };
+                let expected = (hi << 4) | lo;
+                if calculated != expected {
+                    return Err(RuleError::from_static("Checksum mismatch"));
+                }
+                return Ok(());
+            }
         }
 
-        Ok(())
+        validate_slow(line)
     }
 }
 /// Validates every line of a multi-line NMEA message.
@@ -100,6 +131,7 @@ impl rax::text::IGlobalRule<true> for NmeaValidateMultiLine {
     ///
     /// Returns a [`RuleError`] from [`NmeaValidate`] for the first invalid
     /// line.
+    #[inline]
     fn apply<'a>(&self, input: &'a str) -> Result<Self::Output<'a>, RuleError> {
         // Log the input at trace level.
 

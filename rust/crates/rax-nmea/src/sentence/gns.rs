@@ -1,6 +1,3 @@
-extern crate alloc;
-
-use alloc::vec::Vec;
 use core::fmt::Debug;
 use core::str::FromStr;
 
@@ -11,11 +8,11 @@ use rax::text::StrParser;
 use serde::{Deserialize, Serialize};
 
 use crate::RaxNmeaError;
-use crate::common::FaaMode;
+use crate::common::{FaaMode, SmallVec};
 use crate::rules::{
     NmeaCoord, NmeaTime, UNTIL_COMMA_DISCARD, UNTIL_COMMA_OR_STAR_KEEP_RIGHT, UNTIL_STAR_DISCARD,
 };
-use crate::utils::ParseOptionPrimitive;
+use crate::utils::{ParseOptionPrimitive, skip_optional_comma};
 
 /// Navigational status reported in the GNS sentence.
 #[derive(Debug, PartialEq, Eq, Clone, strum::EnumString, strum::AsRefStr)]
@@ -48,7 +45,7 @@ pub struct Gns {
     /// Positive values indicate East, negative values indicate West.
     lon: Option<f64>,
     /// FAA mode
-    pos_mode: Vec<FaaMode>,
+    pos_mode: SmallVec<FaaMode, 8>,
     /// Number of satellites in use
     num_sv: Option<u8>,
     /// Horizontal dilution of precision
@@ -74,29 +71,43 @@ impl FromStr for Gns {
         let lat = parser.take(&NmeaCoord)?;
         let lon = parser.take(&NmeaCoord)?;
         let mode_str = parser.take(&UNTIL_COMMA_DISCARD)?;
-        let pos_mode = mode_str
-            .char_indices()
-            .filter_map(|(_, c)| FaaMode::try_from(&c).ok())
-            .collect::<Vec<FaaMode>>();
+        let mut pos_mode = SmallVec::new();
+        for b in mode_str.bytes() {
+            if let Some(m) = FaaMode::from_gns_byte(b) {
+                pos_mode.push(m);
+            }
+        }
         let num_sv = parser.take(&UNTIL_COMMA_DISCARD)?.parse_option()?;
         let hdop = parser.take(&UNTIL_COMMA_DISCARD)?.parse_option()?;
         let alt = parser
             .take(&UNTIL_COMMA_OR_STAR_KEEP_RIGHT)?
             .parse_option()?;
-        let _ = parser.skip(&UNTIL_COMMA_DISCARD);
-        let sep = parser
-            .take(&UNTIL_COMMA_OR_STAR_KEEP_RIGHT)?
-            .parse_option()?;
-        let _ = parser.skip(&UNTIL_COMMA_DISCARD);
-        let diff_age = parser
-            .take(&UNTIL_COMMA_OR_STAR_KEEP_RIGHT)?
-            .parse_option()?;
-        let _ = parser.skip(&UNTIL_COMMA_DISCARD);
-        let diff_station = parser
-            .take(&UNTIL_COMMA_OR_STAR_KEEP_RIGHT)?
-            .parse_option()?;
-        let _ = parser.skip(&UNTIL_COMMA_DISCARD);
-        let nav_status = parser.take(&UNTIL_STAR_DISCARD)?.parse_option()?;
+        let sep = if skip_optional_comma(&mut parser) {
+            parser
+                .take(&UNTIL_COMMA_OR_STAR_KEEP_RIGHT)?
+                .parse_option()?
+        } else {
+            None
+        };
+        let diff_age = if skip_optional_comma(&mut parser) {
+            parser
+                .take(&UNTIL_COMMA_OR_STAR_KEEP_RIGHT)?
+                .parse_option()?
+        } else {
+            None
+        };
+        let diff_station = if skip_optional_comma(&mut parser) {
+            parser
+                .take(&UNTIL_COMMA_OR_STAR_KEEP_RIGHT)?
+                .parse_option()?
+        } else {
+            None
+        };
+        let nav_status = if skip_optional_comma(&mut parser) {
+            parser.take(&UNTIL_STAR_DISCARD)?.parse_option()?
+        } else {
+            None
+        };
         Ok(Self {
             time,
             lat,

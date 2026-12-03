@@ -6,6 +6,7 @@ use rax::error::RuleError;
 use rax::text::{IFlowRule, IRule};
 
 use super::UNTIL_COMMA_DISCARD;
+use crate::utils::parse_f64_fast;
 
 /// Parses a signed degree value in the `DDD.dddd,sign` format.
 ///
@@ -28,29 +29,24 @@ impl IFlowRule<true> for NmeaDegree {
     /// Returns a [`RuleError`] if the numeric or sign field is missing, if the
     /// number is not a valid floating-point value, or if the sign is not one
     /// of `N`, `S`, `E`, or `W`.
+    #[inline]
     fn apply<'a>(&self, input: &'a str) -> Result<(Self::Output<'a>, usize), RuleError> {
         // Log the input at trace level.
-        let (deg_str, advanced1) = UNTIL_COMMA_DISCARD.apply(input).map_err(|_| RuleError {
-            reason: "Missing degree string.".into(),
-        })?;
+        let (deg_str, advanced1) = UNTIL_COMMA_DISCARD
+            .apply(input)
+            .map_err(|_| RuleError::from_static("Missing degree string."))?;
         let (sign_str, advanced2) = UNTIL_COMMA_DISCARD
-            .apply(unsafe { input.get_unchecked(advanced1..) })
-            .map_err(|_| RuleError {
-                reason: "Missing sign string.".into(),
-            })?;
+            .apply(&input[advanced1..])
+            .map_err(|_| RuleError::from_static("Missing sign string."))?;
         let advanced = advanced1 + advanced2;
         if deg_str.is_empty() && sign_str.is_empty() {
             return Ok((None, advanced));
         }
-        match (deg_str.parse::<f64>(), sign_str) {
-            (Ok(val), "E" | "N") => Ok((Some(val), advanced)),
-            (Ok(val), "W" | "S") => Ok((Some(-val), advanced)),
-            (Ok(_), sign) => Err(RuleError {
-                reason: format!("invalid sign string: '{sign}'").into(),
-            }),
-            (Err(_), _) => Err(RuleError {
-                reason: format!("invalid coord string: '{deg_str}'").into(),
-            }),
+        match (parse_f64_fast(deg_str), sign_str.as_bytes()) {
+            (Ok(val), b"E" | b"N") => Ok((Some(val), advanced)),
+            (Ok(val), b"W" | b"S") => Ok((Some(-val), advanced)),
+            (Ok(_), _) => Err(RuleError::new(format!("invalid sign string: '{sign_str}'"))),
+            (Err(_), _) => Err(RuleError::new(format!("invalid coord string: '{deg_str}'"))),
         }
     }
 }

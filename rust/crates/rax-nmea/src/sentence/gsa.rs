@@ -1,6 +1,3 @@
-extern crate alloc;
-
-use alloc::vec::Vec;
 use core::str::FromStr;
 
 use derive_getters::Getters;
@@ -9,9 +6,9 @@ use rax::text::StrParser;
 use serde::{Deserialize, Serialize};
 
 use crate::RaxNmeaError;
-use crate::common::SystemId;
+use crate::common::{FixedVec, SystemId};
 use crate::rules::{UNTIL_COMMA_DISCARD, UNTIL_COMMA_OR_STAR_KEEP_RIGHT, UNTIL_STAR_DISCARD};
-use crate::utils::ParseOptionPrimitive;
+use crate::utils::{ParseOptionPrimitive, skip_optional_comma};
 
 /// Satellite selection mode reported in the GSA sentence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, strum::EnumString, strum::AsRefStr)]
@@ -42,7 +39,7 @@ pub enum GsaNavigationMode {
 
 /// GNSS DOP and active satellites.
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, Getters)]
+#[derive(Debug, Clone, Copy, Getters)]
 pub struct Gsa {
     /// Operation mode
     op_mode: Option<GsaOperationMode>,
@@ -51,7 +48,7 @@ pub struct Gsa {
     nav_mode: Option<GsaNavigationMode>,
 
     /// Satellite IDs
-    svid: Vec<u8>,
+    svid: FixedVec<u8, 12>,
 
     /// Position dilution of precision
     pdop: Option<f64>,
@@ -77,7 +74,7 @@ impl FromStr for Gsa {
 
         let nav_mode = parser.take(&UNTIL_COMMA_DISCARD)?.parse_option()?;
 
-        let mut svid = Vec::with_capacity(12);
+        let mut svid = FixedVec::new();
         for _ in 0..12 {
             if let Some(id) = parser.take(&UNTIL_COMMA_DISCARD)?.parse_option()? {
                 svid.push(id);
@@ -92,8 +89,11 @@ impl FromStr for Gsa {
             .take(&UNTIL_COMMA_OR_STAR_KEEP_RIGHT)?
             .parse_option()?;
 
-        let _ = parser.skip(&UNTIL_COMMA_DISCARD);
-        let system_id = parser.take(&UNTIL_STAR_DISCARD)?.parse_option()?;
+        let system_id = if skip_optional_comma(&mut parser) {
+            parser.take(&UNTIL_STAR_DISCARD)?.parse_option()?
+        } else {
+            None
+        };
 
         Ok(Self {
             op_mode,

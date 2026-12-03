@@ -11,7 +11,7 @@ use crate::RaxNmeaError;
 use crate::rules::{
     UNTIL_COMMA_DISCARD, UNTIL_COMMA_OR_STAR_KEEP_RIGHT, UNTIL_NEW_LINE_DISCARD, UNTIL_STAR_DISCARD,
 };
-use crate::utils::ParseOptionPrimitive;
+use crate::utils::{ParseOptionPrimitive, count_lines_fast, parse_u16_fast, skip_optional_comma};
 
 /// Represents a single satellite's data in a GSV sentence.
 #[derive(Debug, Clone, Copy, Getters)]
@@ -47,16 +47,17 @@ impl FromStr for Gsv {
         let mut parser = StrParser::new(input);
 
         // Count the number of lines and satellites
-        let line_count = parser.full_str().lines().count();
+        let line_count = count_lines_fast(parser.full_str());
 
         // The first line contains the talker, number of lines, and number of
         // satellites
-        let satellite_count: usize = parser
-            .skip(&UNTIL_COMMA_DISCARD)?
-            .skip(&UNTIL_COMMA_DISCARD)?
-            .skip(&UNTIL_COMMA_DISCARD)?
-            .take(&UNTIL_COMMA_DISCARD)?
-            .parse()?;
+        let satellite_count = usize::from(parse_u16_fast(
+            parser
+                .skip(&UNTIL_COMMA_DISCARD)?
+                .skip(&UNTIL_COMMA_DISCARD)?
+                .skip(&UNTIL_COMMA_DISCARD)?
+                .take(&UNTIL_COMMA_DISCARD)?,
+        )?);
 
         if satellite_count > line_count * 4 || satellite_count < (line_count - 1) * 4 {
             return Err(RaxNmeaError::InvalidSentence(
@@ -90,10 +91,14 @@ impl FromStr for Gsv {
                 satellites.push(Self::parse_satellite(&mut parser)?);
             }
             satellites.push(Self::parse_satellite_last(&mut parser)?);
-            let _ = parser.skip(&UNTIL_COMMA_DISCARD);
         }
 
-        let signal_id = parser.take(&UNTIL_STAR_DISCARD)?.parse_option()?;
+        let signal_id = if skip_optional_comma(&mut parser) {
+            parser.take(&UNTIL_STAR_DISCARD)?.parse_option()?
+        } else {
+            parser.skip(&UNTIL_STAR_DISCARD)?;
+            None
+        };
 
         Ok(Self {
             satellites,
@@ -102,6 +107,7 @@ impl FromStr for Gsv {
     }
 }
 impl Gsv {
+    #[inline]
     fn parse_satellite(ctx: &mut StrParser<'_>) -> Result<Satellite, RaxNmeaError> {
         Ok(Satellite {
             svid: ctx.take(&UNTIL_COMMA_DISCARD)?.parse_option()?,
@@ -110,6 +116,7 @@ impl Gsv {
             cno: ctx.take(&UNTIL_COMMA_DISCARD)?.parse_option()?,
         })
     }
+    #[inline]
     fn parse_satellite_last(ctx: &mut StrParser<'_>) -> Result<Satellite, RaxNmeaError> {
         Ok(Satellite {
             svid: ctx.take(&UNTIL_COMMA_DISCARD)?.parse_option()?,

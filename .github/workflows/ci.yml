@@ -73,11 +73,6 @@ jobs:
 
   benchmark:
     needs: changed
-    if: >-
-      ${{
-        github.event_name != 'pull_request' ||
-        contains(join(github.event.pull_request.labels.*.name, ','), 'perf')
-      }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

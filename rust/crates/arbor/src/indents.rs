@@ -1,46 +1,50 @@
-use alloc::string::String;
-extern crate alloc;
+//! Built-in indentation styles for tree rendering.
+
+use alloc::borrow::Cow;
 
 use crate::protocol::{IIndent, Layer, Line};
+
 /// A fully configurable indentation style.
 ///
 /// `UniversalIndent` exposes all `(Layer, Line)` combinations as
 /// user-configurable fields, allowing complete control over how
 /// tree prefixes are rendered.
 ///
-/// This is useful when:
+/// # Examples
 ///
-/// - creating custom tree renderers
-/// - implementing non-standard indentation formats
-/// - matching the output style of external tools
+/// ```
+/// use arbor::indents::UniversalIndent;
+/// use arbor::protocol::{IIndent, Layer, Line};
 ///
-/// Each field corresponds to a `(Layer, Line)` pair returned by
-/// [`IIndent::get_indent`].
-#[derive(Debug, Clone)]
+/// let indent = UniversalIndent::default();
+/// assert_eq!(indent.get_indent(Layer::Top, Line::First), "|-- ");
+/// assert_eq!(indent.get_indent(Layer::Bottom, Line::First), "`-- ");
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct UniversalIndent {
     /// Prefix used for the first line of the root node.
-    pub root_first: String,
+    pub root_first: Cow<'static, str>,
 
     /// Prefix used for continuation lines of the root node.
-    pub root_other: String,
+    pub root_other: Cow<'static, str>,
 
     /// Prefix used for the first line of a top layer node.
-    pub top_first: String,
+    pub top_first: Cow<'static, str>,
 
     /// Prefix used for continuation lines of a top layer node.
-    pub top_other: String,
+    pub top_other: Cow<'static, str>,
 
     /// Prefix used for the first line of a middle layer node.
-    pub mid_first: String,
+    pub mid_first: Cow<'static, str>,
 
     /// Prefix used for continuation lines of a middle layer node.
-    pub mid_other: String,
+    pub mid_other: Cow<'static, str>,
 
     /// Prefix used for the first line of a bottom layer node.
-    pub bottom_first: String,
+    pub bottom_first: Cow<'static, str>,
 
     /// Prefix used for continuation lines of a bottom layer node.
-    pub bottom_other: String,
+    pub bottom_other: Cow<'static, str>,
 }
 
 impl IIndent for UniversalIndent {
@@ -59,44 +63,37 @@ impl IIndent for UniversalIndent {
 }
 
 impl Default for UniversalIndent {
-    /// Creates a default ASCII-style indentation configuration.
-    ///
-    /// The default style produces output similar to:
-    ///
-    /// ```text
-    /// root
-    /// |-- child
-    /// |   |-- grandchild
-    /// `-- child
-    /// ```
+    /// Creates a default ASCII-style indentation configuration without heap allocations.
     fn default() -> Self {
         Self {
-            root_first: String::new(),
-            root_other: String::new(),
-            top_first: String::from("|-- "),
-            top_other: String::from("|   "),
-            mid_first: String::from("|-- "),
-            mid_other: String::from("|   "),
-            bottom_first: String::from("`-- "),
-            bottom_other: String::from("    "),
+            root_first: Cow::Borrowed(""),
+            root_other: Cow::Borrowed(""),
+            top_first: Cow::Borrowed("|-- "),
+            top_other: Cow::Borrowed("|   "),
+            mid_first: Cow::Borrowed("|-- "),
+            mid_other: Cow::Borrowed("|   "),
+            bottom_first: Cow::Borrowed("`-- "),
+            bottom_other: Cow::Borrowed("    "),
         }
     }
 }
 
-/// A Unicode tree indentation style.
+/// A Unicode tree indentation style using box-drawing characters.
 ///
-/// This renderer uses box-drawing characters to produce a
-/// visually clearer tree structure.
+/// # Examples
 ///
-/// Example output:
-///
-/// ```text
-/// root
-/// ├── child
-/// │   ├── grandchild
-/// ╰── child
 /// ```
-#[derive(Debug, Clone, Default)]
+/// use arbor::indents::UnicodeIndent;
+/// use arbor::renders::OwnedRender;
+/// use arbor::tree;
+///
+/// let t = tree!("root" => ["child"]);
+/// assert_eq!(
+///     OwnedRender::new(&t, UnicodeIndent).to_string(),
+///     "root\n╰── child\n"
+/// );
+/// ```
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct UnicodeIndent;
 
 impl IIndent for UnicodeIndent {
@@ -113,23 +110,26 @@ impl IIndent for UnicodeIndent {
 
 /// A minimal indentation style using only spaces.
 ///
-/// This style does not render tree connectors and simply
-/// indents nodes according to their depth.
+/// # Examples
 ///
-/// Example output:
-///
-/// ```text
-/// root
-///     child
-///     child
 /// ```
-#[derive(Debug, Clone, Default)]
+/// use arbor::indents::SpaceIndent;
+/// use arbor::renders::OwnedRender;
+/// use arbor::tree;
+///
+/// let t = tree!("root" => ["child"]);
+/// assert_eq!(
+///     OwnedRender::new(&t, SpaceIndent).to_string(),
+///     "root\n    child\n"
+/// );
+/// ```
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct SpaceIndent;
 
 impl IIndent for SpaceIndent {
-    fn get_indent(&self, layer: Layer, line: Line) -> &'static str {
-        match (layer, line) {
-            (Layer::Root, _) => "",
+    fn get_indent(&self, layer: Layer, _line: Line) -> &'static str {
+        match layer {
+            Layer::Root => "",
             _ => "    ",
         }
     }
@@ -137,18 +137,20 @@ impl IIndent for SpaceIndent {
 
 /// A classic ASCII tree indentation style.
 ///
-/// This style is compatible with terminals that do not support
-/// Unicode box-drawing characters.
+/// # Examples
 ///
-/// Example output:
-///
-/// ```text
-/// root
-/// |-- child
-/// |   |-- grandchild
-/// `-- child
 /// ```
-#[derive(Debug, Clone, Default)]
+/// use arbor::indents::AsciiIndent;
+/// use arbor::renders::OwnedRender;
+/// use arbor::tree;
+///
+/// let t = tree!("root" => ["child"]);
+/// assert_eq!(
+///     OwnedRender::new(&t, AsciiIndent).to_string(),
+///     "root\n`-- child\n"
+/// );
+/// ```
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct AsciiIndent;
 
 impl IIndent for AsciiIndent {
@@ -163,25 +165,24 @@ impl IIndent for AsciiIndent {
     }
 }
 
-#[cfg(debug_assertions)]
-/// A debugging indentation style.
+/// A debugging indentation style that prints explicit `(Layer, Line)` markers.
 ///
-/// Instead of drawing tree connectors, this style prints
-/// explicit `(Layer, Line)` markers. This is useful when
-/// developing or debugging render logic.
+/// # Examples
 ///
-/// Example output:
-///
-/// ```text
-/// [RF]root
-/// [TF]child
-/// [MF]child
-/// [BF]child
 /// ```
-#[derive(Debug, Clone, Default)]
+/// use arbor::indents::DebugIndent;
+/// use arbor::renders::OwnedRender;
+/// use arbor::tree;
+///
+/// let t = tree!("root" => ["child"]);
+/// assert_eq!(
+///     OwnedRender::new(&t, DebugIndent).to_string(),
+///     "[RF]root\n[BF]child\n"
+/// );
+/// ```
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct DebugIndent;
 
-#[cfg(debug_assertions)]
 impl IIndent for DebugIndent {
     fn get_indent(&self, layer: Layer, line: Line) -> &'static str {
         match (layer, line) {

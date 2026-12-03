@@ -29,11 +29,7 @@ fn dir_tree(dir: &std::path::Path) -> OwnedTree<String> {
 }
 fn wrapper() {
     let tree = dir_tree(std::path::Path::new(env!("CARGO_MANIFEST_DIR")));
-    let render = OwnedRender {
-        tree: &tree,
-        indent: UnicodeIndent,
-        width: 0,
-    };
+    let render = OwnedRender::new(&tree, UnicodeIndent);
     println!("{}", render);
 }
 

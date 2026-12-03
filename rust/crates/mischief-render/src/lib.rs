@@ -359,7 +359,7 @@ impl<D: IDiagnosis + ?Sized, I: IIndent, T: ITheme> RenderBundle<'_, D, I, T> {
     }
 }
 
-impl<D: IDiagnosis, I: IIndent + Clone, T: ITheme> fmt::Display for RenderBundle<'_, D, I, T> {
+impl<D: IDiagnosis, I: IIndent, T: ITheme> fmt::Display for RenderBundle<'_, D, I, T> {
     /// Renders the entire diagnosis as a formatted tree.
     ///
     /// Each diagnosis in the causal chain is converted into a tree
@@ -373,12 +373,9 @@ impl<D: IDiagnosis, I: IIndent + Clone, T: ITheme> fmt::Display for RenderBundle
             source = e.source();
         }
 
-        let render = OwnedRender {
-            tree: &tree,
-            indent: self.indent.clone(),
-            #[cfg(feature = "textwrap")]
-            width: self.width,
-        };
+        let render = OwnedRender::new(&tree, &self.indent);
+        #[cfg(feature = "textwrap")]
+        let render = render.with_width(self.width);
 
         write!(f, "Error: {render}")
     }

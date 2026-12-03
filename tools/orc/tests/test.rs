@@ -115,3 +115,11 @@ fn test_limit_missing(#[case] limit: usize) {
         );
     });
 }
+
+#[test]
+fn test_missing_input_returns_error() {
+    Command::new(assert_cmd::cargo_bin!("orc"))
+        .arg("non_existent_binary_12345.so")
+        .assert()
+        .failure();
+}

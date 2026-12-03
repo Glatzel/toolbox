@@ -32,11 +32,7 @@ fn wrapper() {
     let tree = LazyDirTree {
         path: PathBuf::from(env!("CARGO_MANIFEST_DIR")),
     };
-    let render = LazyRender {
-        tree: tree,
-        indent: UnicodeIndent,
-        width: 0,
-    };
+    let render = LazyRender::new(tree, UnicodeIndent);
     let rendered = render.to_string();
     println!("{}", rendered);
 }

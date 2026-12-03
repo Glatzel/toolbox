@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use axum::body::Bytes;
 use portable_pty::{ChildKiller, CommandBuilder, MasterPty, NativePtySystem, PtySize, PtySystem};
-use rand::{Rng};
+use rand::Rng;
 use serde::Serialize;
 use tokio::sync::{broadcast, mpsc, watch};
 

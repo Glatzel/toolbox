@@ -5,6 +5,7 @@ import { ReconnectOverlayAddon } from "./addon/overlay";
 import { FallbackClipboardProvider } from "./clipboard";
 import { attachTerminalKeyHandler, loadSavedFontSize } from "./keyboard";
 import { MobileKeysPanel } from "./mobile-keys";
+import { MobileScrollController } from "./mobile-scroll";
 import { SearchUI } from "./search-ui";
 import { SessionsUI } from "./sessions-ui";
 import { showToast } from "./toast";
@@ -25,6 +26,7 @@ export class TerminalClient {
   private _searchUI: SearchUI;
   private _sessionsUI: SessionsUI;
   private _mobileKeys: MobileKeysPanel;
+  private _mobileScroll: MobileScrollController;
 
   private _dataListenerDispose: IDisposable | null = null;
   private _binaryListenerDispose: IDisposable | null = null;
@@ -111,7 +113,7 @@ export class TerminalClient {
       this.term,
       () => this._searchAddon,
     );
-    this._sessionsUI = new SessionsUI(wrapperEl, {
+    this._sessionsUI = new SessionsUI(appShellEl, {
       onSelectSession: (id) => this.switchSession(id),
       onCreateSession: (name) => this.createAndSwitchSession(name),
       onToggleSearch: () => this._searchUI.toggle(),
@@ -123,11 +125,10 @@ export class TerminalClient {
       this.term,
       {
         onSendInput: (data) => this._sendRawInput(data),
-        onToggleSessions: () => void this._sessionsUI.toggleModal(),
-        onToggleSearch: () => this._searchUI.toggle(),
         onLayoutChange: () => this.scheduleResize(),
       },
     );
+    this._mobileScroll = new MobileScrollController(wrapperEl, el, this.term);
 
     attachTerminalKeyHandler(this.term, {
       onToggleSearch: () => this._searchUI.toggle(),
@@ -494,6 +495,7 @@ export class TerminalClient {
     this._titleListenerDispose?.dispose();
     this._resizeObserver?.disconnect();
     this._mobileKeys.dispose();
+    this._mobileScroll.dispose();
     this._searchUI.dispose();
     this._sessionsUI.dispose();
     this.ws?.close();

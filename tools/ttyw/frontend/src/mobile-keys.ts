@@ -6,8 +6,6 @@ type ModState = "off" | "latched" | "locked";
 
 export interface MobileKeysCallbacks {
   onSendInput: (data: string) => void;
-  onToggleSessions: () => void;
-  onToggleSearch: () => void;
   onLayoutChange: () => void;
 }
 
@@ -170,11 +168,9 @@ export class MobileKeysPanel {
     this._root.className = "m3-extra-keys";
     this._root.innerHTML = `
       <div class="m3-ek-util">
-        <button type="button" class="m3-ek-chip" data-act="sessions">Sessions</button>
         <button type="button" class="m3-ek-chip" data-act="copy">Copy</button>
         <button type="button" class="m3-ek-chip" data-act="paste">Paste</button>
         <button type="button" class="m3-ek-chip" data-act="fn">Fn</button>
-        <button type="button" class="m3-ek-chip" data-act="find">Find</button>
         <button type="button" class="m3-ek-chip m3-ek-spacer" data-act="collapse" aria-label="Collapse keys">Hide</button>
       </div>
       <div class="m3-ek-rows">
@@ -242,12 +238,6 @@ export class MobileKeysPanel {
 
   private _handleAction(act: string, btn: HTMLButtonElement) {
     switch (act) {
-      case "sessions":
-        this._callbacks.onToggleSessions();
-        break;
-      case "find":
-        this._callbacks.onToggleSearch();
-        break;
       case "copy": {
         if (!this._term.hasSelection()) {
           showToast("Select text first to copy", 1800);

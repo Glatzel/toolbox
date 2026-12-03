@@ -223,12 +223,8 @@ impl Default for MischiefTheme {
 }
 
 impl ITheme for MischiefTheme {
-    fn default_style(&self) -> Option<&Style> {
-        self.default_style.as_ref()
-    }
-    fn description_style(&self) -> Option<&Style> {
-        self.description_style.as_ref()
-    }
+    fn default_style(&self) -> Option<&Style> { self.default_style.as_ref() }
+    fn description_style(&self) -> Option<&Style> { self.description_style.as_ref() }
 
     fn severity_style(&self, severity: Option<Severity>) -> Option<&Style> {
         match severity {
@@ -239,13 +235,9 @@ impl ITheme for MischiefTheme {
         }
     }
 
-    fn help_style(&self) -> &(Option<Style>, Option<Style>) {
-        &self.help_style
-    }
+    fn help_style(&self) -> &(Option<Style>, Option<Style>) { &self.help_style }
 
-    fn hyperlink_style(&self) -> &(Option<Style>, HyperlinkFormat) {
-        &self.hyperlink_style
-    }
+    fn hyperlink_style(&self) -> &(Option<Style>, HyperlinkFormat) { &self.hyperlink_style }
 }
 
 /// Rendering context used to format a [`mischief_core::IDiagnosis`] as a
@@ -506,41 +498,27 @@ mod tests {
     struct FormattedDiagnosis;
 
     impl IDiagnosis for FormattedDiagnosis {
-        fn description(&self) -> &str {
-            "borrowed description"
-        }
+        fn description(&self) -> &str { "borrowed description" }
 
         fn fmt_description(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
             f.write_str("formatted description")
         }
 
-        fn source(&self) -> Option<&dyn IDiagnosis> {
-            None
-        }
+        fn source(&self) -> Option<&dyn IDiagnosis> { None }
 
-        fn code(&self) -> Option<&str> {
-            None
-        }
+        fn code(&self) -> Option<&str> { None }
 
-        fn severity(&self) -> Option<Severity> {
-            None
-        }
+        fn severity(&self) -> Option<Severity> { None }
 
-        fn help(&self) -> Option<&str> {
-            None
-        }
+        fn help(&self) -> Option<&str> { None }
 
-        fn url(&self) -> Option<&str> {
-            None
-        }
+        fn url(&self) -> Option<&str> { None }
     }
 
     struct Renderer(FormattedDiagnosis);
 
     impl fmt::Display for Renderer {
-        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-            render_diagnosis(&self.0, f)
-        }
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { render_diagnosis(&self.0, f) }
     }
 
     #[test]

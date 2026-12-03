@@ -1,4 +1,5 @@
-//! Core traits and layout primitives for tree structures and indentation styles.
+//! Core traits and layout primitives for tree structures and indentation
+//! styles.
 
 /// Represents the vertical position of a node relative to its parent
 /// in a hierarchical tree layout.
@@ -82,9 +83,7 @@ pub trait IIndent {
 }
 
 impl<I: IIndent + ?Sized> IIndent for &I {
-    fn get_indent(&self, layer: Layer, line: Line) -> &str {
-        (**self).get_indent(layer, line)
-    }
+    fn get_indent(&self, layer: Layer, line: Line) -> &str { (**self).get_indent(layer, line) }
 }
 
 /// Provides textual content for a tree node.
@@ -108,9 +107,7 @@ pub trait ITreeContent {
 }
 
 impl<T: ITreeContent + ?Sized> ITreeContent for &T {
-    fn content(&self) -> impl AsRef<str> {
-        (**self).content()
-    }
+    fn content(&self) -> impl AsRef<str> { (**self).content() }
 }
 
 /// Models an owned tree whose children are accessed through references.
@@ -147,9 +144,7 @@ impl<T: IOwnedTree + ?Sized> IOwnedTree for &T {
     where
         Self: 'a;
 
-    fn leaves(&self) -> Self::Leaves<'_> {
-        (**self).leaves()
-    }
+    fn leaves(&self) -> Self::Leaves<'_> { (**self).leaves() }
 }
 
 /// Extends [`IOwnedTree`] with per-node indentation style overrides.
@@ -157,7 +152,8 @@ pub trait IStyledOwnedTree: IOwnedTree {
     /// The indentation type used for rendering.
     type Indent: IIndent;
 
-    /// Returns the indentation configuration for this node, or `None` to inherit.
+    /// Returns the indentation configuration for this node, or `None` to
+    /// inherit.
     ///
     /// # Examples
     ///
@@ -175,9 +171,7 @@ pub trait IStyledOwnedTree: IOwnedTree {
 impl<T: IStyledOwnedTree + ?Sized> IStyledOwnedTree for &T {
     type Indent = T::Indent;
 
-    fn indent(&self) -> Option<&Self::Indent> {
-        (**self).indent()
-    }
+    fn indent(&self) -> Option<&Self::Indent> { (**self).indent() }
 }
 
 /// Models a tree whose children are produced lazily by value.
@@ -201,17 +195,13 @@ pub trait ILazyTree: ITreeContent {
     /// struct Counter(u8);
     ///
     /// impl ITreeContent for Counter {
-    ///     fn content(&self) -> impl AsRef<str> {
-    ///         if self.0 == 0 { "leaf" } else { "branch" }
-    ///     }
+    ///     fn content(&self) -> impl AsRef<str> { if self.0 == 0 { "leaf" } else { "branch" } }
     /// }
     ///
     /// impl ILazyTree for Counter {
     ///     type Leaf = Self;
     ///     type Leaves = core::iter::Once<Self>;
-    ///     fn leaves(&self) -> Self::Leaves {
-    ///         core::iter::once(Counter(0))
-    ///     }
+    ///     fn leaves(&self) -> Self::Leaves { core::iter::once(Counter(0)) }
     /// }
     ///
     /// assert_eq!(Counter(1).leaves().count(), 1);
@@ -223,7 +213,5 @@ impl<T: ILazyTree + ?Sized> ILazyTree for &T {
     type Leaf = T::Leaf;
     type Leaves = T::Leaves;
 
-    fn leaves(&self) -> Self::Leaves {
-        (**self).leaves()
-    }
+    fn leaves(&self) -> Self::Leaves { (**self).leaves() }
 }

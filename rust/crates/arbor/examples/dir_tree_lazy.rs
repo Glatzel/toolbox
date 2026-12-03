@@ -8,9 +8,7 @@ struct LazyDirTree {
     pub path: std::path::PathBuf,
 }
 impl ITreeContent for LazyDirTree {
-    fn content(&self) -> impl AsRef<str> {
-        self.path.to_string_lossy()
-    }
+    fn content(&self) -> impl AsRef<str> { self.path.to_string_lossy() }
 }
 impl ILazyTree for LazyDirTree {
     type Leaf = LazyDirTree;
@@ -39,10 +37,6 @@ fn wrapper() {
     println!("{}", rendered);
 }
 
-fn main() {
-    wrapper();
-}
+fn main() { wrapper(); }
 #[test]
-fn test() {
-    wrapper();
-}
+fn test() { wrapper(); }

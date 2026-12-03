@@ -220,9 +220,7 @@ fn lazy_render_calls_leaves_once_and_accepts_forward_iterators() {
     }
 
     impl ITreeContent for CountingLazy {
-        fn content(&self) -> impl AsRef<str> {
-            self.name
-        }
+        fn content(&self) -> impl AsRef<str> { self.name }
     }
 
     // Forward-only iterator (does NOT implement DoubleEndedIterator).
@@ -292,7 +290,8 @@ root
     ╰── right
 "
     );
-    // 1 root + 2 depth-1 + 4 depth-0 = 7 nodes visited -> exactly 7 `leaves()` calls.
+    // 1 root + 2 depth-1 + 4 depth-0 = 7 nodes visited -> exactly 7 `leaves()`
+    // calls.
     assert_eq!(calls.get(), 7);
 }
 

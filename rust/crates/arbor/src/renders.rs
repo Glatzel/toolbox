@@ -29,9 +29,7 @@ impl WrapScratch {
     }
 
     #[cfg(not(feature = "textwrap"))]
-    const fn new() -> Self {
-        Self
-    }
+    const fn new() -> Self { Self }
 }
 
 struct OwnedFrame<'a, T: IOwnedTree + 'a> {
@@ -78,7 +76,8 @@ pub struct OwnedRender<'a, I, T> {
     /// Indentation style used for all nodes.
     pub indent: I,
 
-    /// Wrapping width used when the `textwrap` feature is enabled (`0` disables wrapping).
+    /// Wrapping width used when the `textwrap` feature is enabled (`0` disables
+    /// wrapping).
     #[cfg(feature = "textwrap")]
     pub width: usize,
 }
@@ -127,7 +126,9 @@ impl<'a, I, T> OwnedRender<'a, I, T> {
     /// use arbor::tree;
     ///
     /// let t = tree!("hello world");
-    /// let rendered = OwnedRender::new(&t, UnicodeIndent).with_width(5).to_string();
+    /// let rendered = OwnedRender::new(&t, UnicodeIndent)
+    ///     .with_width(5)
+    ///     .to_string();
     /// assert_eq!(rendered, "hello\nworld\n");
     /// ```
     #[cfg(feature = "textwrap")]
@@ -271,13 +272,15 @@ pub struct StyledOwnedRender<'a, T> {
     /// Root tree node to render.
     pub tree: &'a T,
 
-    /// Wrapping width used when the `textwrap` feature is enabled (`0` disables wrapping).
+    /// Wrapping width used when the `textwrap` feature is enabled (`0` disables
+    /// wrapping).
     #[cfg(feature = "textwrap")]
     pub width: usize,
 }
 
 impl<'a, T> StyledOwnedRender<'a, T> {
-    /// Creates a new [`StyledOwnedRender`] with wrapping disabled (`width = 0`).
+    /// Creates a new [`StyledOwnedRender`] with wrapping disabled (`width =
+    /// 0`).
     ///
     /// # Arguments
     ///
@@ -409,7 +412,8 @@ fn drain_styled_stack<'a, 'b, I, L>(
 ) -> fmt::Result
 where
     I: IIndent + 'b,
-    L: IStyledOwnedTree<Indent = I, Leaf = L> + 'a, 'a: 'b,
+    L: IStyledOwnedTree<Indent = I, Leaf = L> + 'a,
+    'a: 'b,
 {
     while let Some(frame) = stack.last_mut() {
         if let Some(leaf) = frame.iter.next() {
@@ -470,7 +474,11 @@ where
 ///     type Leaf = Self;
 ///     type Leaves = core::option::IntoIter<Self>;
 ///     fn leaves(&self) -> Self::Leaves {
-///         if self.1 > 0 { Some(Node("child", self.1 - 1)).into_iter() } else { None.into_iter() }
+///         if self.1 > 0 {
+///             Some(Node("child", self.1 - 1)).into_iter()
+///         } else {
+///             None.into_iter()
+///         }
 ///     }
 /// }
 ///
@@ -485,7 +493,8 @@ pub struct LazyRender<I, T> {
     /// Indentation style used for rendering.
     pub indent: I,
 
-    /// Wrapping width used when the `textwrap` feature is enabled (`0` disables wrapping).
+    /// Wrapping width used when the `textwrap` feature is enabled (`0` disables
+    /// wrapping).
     #[cfg(feature = "textwrap")]
     pub width: usize,
 }
@@ -515,7 +524,10 @@ impl<I, T> LazyRender<I, T> {
     ///     fn leaves(&self) -> Self::Leaves { core::iter::empty() }
     /// }
     ///
-    /// assert_eq!(LazyRender::new(Leaf("root"), UnicodeIndent).to_string(), "root\n");
+    /// assert_eq!(
+    ///     LazyRender::new(Leaf("root"), UnicodeIndent).to_string(),
+    ///     "root\n"
+    /// );
     /// ```
     pub const fn new(tree: T, indent: I) -> Self {
         Self {
@@ -550,7 +562,9 @@ impl<I, T> LazyRender<I, T> {
     /// }
     ///
     /// assert_eq!(
-    ///     LazyRender::new(Leaf("hello world"), UnicodeIndent).with_width(5).to_string(),
+    ///     LazyRender::new(Leaf("hello world"), UnicodeIndent)
+    ///         .with_width(5)
+    ///         .to_string(),
     ///     "hello\nworld\n"
     /// );
     /// ```

@@ -33,10 +33,6 @@ fn wrapper() {
     println!("{}", render);
 }
 
-fn main() {
-    wrapper();
-}
+fn main() { wrapper(); }
 #[test]
-fn test() {
-    wrapper();
-}
+fn test() { wrapper(); }

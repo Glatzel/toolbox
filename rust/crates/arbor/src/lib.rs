@@ -1,4 +1,5 @@
-//! Renders hierarchical trees with configurable indentation and optional line wrapping.
+//! Renders hierarchical trees with configurable indentation and optional line
+//! wrapping.
 //!
 //! `arbor` is `no_std` (requiring `alloc`) and supports both pre-built owned
 //! trees ([`trees::OwnedTree`], [`trees::StyledOwnedTree`]) and lazily

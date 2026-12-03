@@ -28,9 +28,7 @@ pub struct OwnedTree<D: AsRef<str>> {
 }
 
 impl<D: AsRef<str>> ITreeContent for OwnedTree<D> {
-    fn content(&self) -> impl AsRef<str> {
-        self.content.as_ref()
-    }
+    fn content(&self) -> impl AsRef<str> { self.content.as_ref() }
 }
 
 impl<D: AsRef<str>> IOwnedTree for OwnedTree<D> {
@@ -41,9 +39,7 @@ impl<D: AsRef<str>> IOwnedTree for OwnedTree<D> {
     where
         Self: 'a;
 
-    fn leaves(&self) -> Self::Leaves<'_> {
-        self.leaves.iter()
-    }
+    fn leaves(&self) -> Self::Leaves<'_> { self.leaves.iter() }
 }
 
 impl<D: AsRef<str>> OwnedTree<D> {
@@ -79,9 +75,7 @@ impl<D: AsRef<str>> OwnedTree<D> {
     /// let node = OwnedTree::new("hello");
     /// assert_eq!(*node.content(), "hello");
     /// ```
-    pub const fn content(&self) -> &D {
-        &self.content
-    }
+    pub const fn content(&self) -> &D { &self.content }
 
     /// Returns a mutable reference to the node's content.
     ///
@@ -94,9 +88,7 @@ impl<D: AsRef<str>> OwnedTree<D> {
     /// *node.content_mut() = "world";
     /// assert_eq!(*node.content(), "world");
     /// ```
-    pub const fn content_mut(&mut self) -> &mut D {
-        &mut self.content
-    }
+    pub const fn content_mut(&mut self) -> &mut D { &mut self.content }
 
     /// Returns a slice of the node's direct children.
     ///
@@ -108,9 +100,7 @@ impl<D: AsRef<str>> OwnedTree<D> {
     /// let node = OwnedTree::new("root").with_leaves(["a", "b"]);
     /// assert_eq!(node.leaves().len(), 2);
     /// ```
-    pub fn leaves(&self) -> &[Self] {
-        &self.leaves
-    }
+    pub fn leaves(&self) -> &[Self] { &self.leaves }
 
     /// Returns a mutable reference to the vector of direct children.
     ///
@@ -123,11 +113,10 @@ impl<D: AsRef<str>> OwnedTree<D> {
     /// node.leaves_mut().pop();
     /// assert_eq!(node.leaves().len(), 1);
     /// ```
-    pub const fn leaves_mut(&mut self) -> &mut Vec<Self> {
-        &mut self.leaves
-    }
+    pub const fn leaves_mut(&mut self) -> &mut Vec<Self> { &mut self.leaves }
 
-    /// Replaces the node's children with `leaves` and returns the modified node.
+    /// Replaces the node's children with `leaves` and returns the modified
+    /// node.
     ///
     /// # Arguments
     ///
@@ -150,7 +139,8 @@ impl<D: AsRef<str>> OwnedTree<D> {
         self
     }
 
-    /// Appends a single child node in builder style and returns the modified node.
+    /// Appends a single child node in builder style and returns the modified
+    /// node.
     ///
     /// # Arguments
     ///
@@ -221,9 +211,7 @@ impl<D: AsRef<str>> OwnedTree<D> {
 }
 
 impl<D: AsRef<str>> From<D> for OwnedTree<D> {
-    fn from(value: D) -> Self {
-        Self::new(value)
-    }
+    fn from(value: D) -> Self { Self::new(value) }
 }
 
 /// An owned tree node that supports optional per-node indentation styling.
@@ -250,9 +238,7 @@ pub struct StyledOwnedTree<D: AsRef<str>, I: IIndent> {
 }
 
 impl<D: AsRef<str>, I: IIndent> ITreeContent for StyledOwnedTree<D, I> {
-    fn content(&self) -> impl AsRef<str> {
-        self.content.as_ref()
-    }
+    fn content(&self) -> impl AsRef<str> { self.content.as_ref() }
 }
 
 impl<D: AsRef<str>, I: IIndent> IOwnedTree for StyledOwnedTree<D, I> {
@@ -263,17 +249,13 @@ impl<D: AsRef<str>, I: IIndent> IOwnedTree for StyledOwnedTree<D, I> {
     where
         Self: 'a;
 
-    fn leaves(&self) -> Self::Leaves<'_> {
-        self.leaves.iter()
-    }
+    fn leaves(&self) -> Self::Leaves<'_> { self.leaves.iter() }
 }
 
 impl<D: AsRef<str>, I: IIndent> IStyledOwnedTree for StyledOwnedTree<D, I> {
     type Indent = I;
 
-    fn indent(&self) -> Option<&I> {
-        self.indent.as_ref()
-    }
+    fn indent(&self) -> Option<&I> { self.indent.as_ref() }
 }
 
 impl<D: AsRef<str>, I: IIndent> StyledOwnedTree<D, I> {
@@ -335,9 +317,7 @@ impl<D: AsRef<str>, I: IIndent> StyledOwnedTree<D, I> {
     /// let node = StyledOwnedTree::<&str, UnicodeIndent>::new("hello");
     /// assert_eq!(*node.content(), "hello");
     /// ```
-    pub const fn content(&self) -> &D {
-        &self.content
-    }
+    pub const fn content(&self) -> &D { &self.content }
 
     /// Returns a mutable reference to the node's content.
     ///
@@ -351,9 +331,7 @@ impl<D: AsRef<str>, I: IIndent> StyledOwnedTree<D, I> {
     /// *node.content_mut() = "world";
     /// assert_eq!(*node.content(), "world");
     /// ```
-    pub const fn content_mut(&mut self) -> &mut D {
-        &mut self.content
-    }
+    pub const fn content_mut(&mut self) -> &mut D { &mut self.content }
 
     /// Returns a slice of the node's direct children.
     ///
@@ -366,9 +344,7 @@ impl<D: AsRef<str>, I: IIndent> StyledOwnedTree<D, I> {
     /// let node = StyledOwnedTree::<&str, UnicodeIndent>::new("root").with_leaves(["a", "b"]);
     /// assert_eq!(node.leaves().len(), 2);
     /// ```
-    pub fn leaves(&self) -> &[Self] {
-        &self.leaves
-    }
+    pub fn leaves(&self) -> &[Self] { &self.leaves }
 
     /// Returns a mutable reference to the vector of direct children.
     ///
@@ -382,9 +358,7 @@ impl<D: AsRef<str>, I: IIndent> StyledOwnedTree<D, I> {
     /// node.leaves_mut().clear();
     /// assert!(node.leaves().is_empty());
     /// ```
-    pub const fn leaves_mut(&mut self) -> &mut Vec<Self> {
-        &mut self.leaves
-    }
+    pub const fn leaves_mut(&mut self) -> &mut Vec<Self> { &mut self.leaves }
 
     /// Returns the optional indentation style override for this node.
     ///
@@ -397,9 +371,7 @@ impl<D: AsRef<str>, I: IIndent> StyledOwnedTree<D, I> {
     /// let node = StyledOwnedTree::new_with_indent("root", UnicodeIndent);
     /// assert_eq!(node.indent(), Some(&UnicodeIndent));
     /// ```
-    pub const fn indent(&self) -> Option<&I> {
-        self.indent.as_ref()
-    }
+    pub const fn indent(&self) -> Option<&I> { self.indent.as_ref() }
 
     /// Returns a mutable reference to the optional indentation style override.
     ///
@@ -413,11 +385,10 @@ impl<D: AsRef<str>, I: IIndent> StyledOwnedTree<D, I> {
     /// *node.indent_mut() = None;
     /// assert!(node.indent().is_none());
     /// ```
-    pub const fn indent_mut(&mut self) -> &mut Option<I> {
-        &mut self.indent
-    }
+    pub const fn indent_mut(&mut self) -> &mut Option<I> { &mut self.indent }
 
-    /// Replaces the node's children with `leaves` and returns the modified node.
+    /// Replaces the node's children with `leaves` and returns the modified
+    /// node.
     ///
     /// # Arguments
     ///
@@ -441,11 +412,13 @@ impl<D: AsRef<str>, I: IIndent> StyledOwnedTree<D, I> {
         self
     }
 
-    /// Appends a single child node in builder style and returns the modified node.
+    /// Appends a single child node in builder style and returns the modified
+    /// node.
     ///
     /// # Arguments
     ///
-    /// * `leaf` - Child node or content convertible into `StyledOwnedTree<D, I>`.
+    /// * `leaf` - Child node or content convertible into `StyledOwnedTree<D,
+    ///   I>`.
     ///
     /// # Examples
     ///
@@ -488,7 +461,8 @@ impl<D: AsRef<str>, I: IIndent> StyledOwnedTree<D, I> {
     ///
     /// # Arguments
     ///
-    /// * `leaf` - Child node or content convertible into `StyledOwnedTree<D, I>`.
+    /// * `leaf` - Child node or content convertible into `StyledOwnedTree<D,
+    ///   I>`.
     ///
     /// # Examples
     ///
@@ -535,7 +509,5 @@ impl<D: AsRef<str>, I: IIndent> StyledOwnedTree<D, I> {
 }
 
 impl<D: AsRef<str>, I: IIndent> From<D> for StyledOwnedTree<D, I> {
-    fn from(value: D) -> Self {
-        Self::new(value)
-    }
+    fn from(value: D) -> Self { Self::new(value) }
 }

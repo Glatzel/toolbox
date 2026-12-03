@@ -63,7 +63,8 @@ impl IIndent for UniversalIndent {
 }
 
 impl Default for UniversalIndent {
-    /// Creates a default ASCII-style indentation configuration without heap allocations.
+    /// Creates a default ASCII-style indentation configuration without heap
+    /// allocations.
     fn default() -> Self {
         Self {
             root_first: Cow::Borrowed(""),

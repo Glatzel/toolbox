@@ -16,8 +16,8 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-20_gnu.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/libgcc-16.2.0-ha9f2e26_7.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/libgomp-16.2.0-he0feb66_7.conda
-      - conda: https://prefix.dev/glatzel/linux-64/libcap-ng-dev-0.9.6-h476cb7c_0.conda
-      - conda: https://prefix.dev/glatzel/linux-64/libcap-ng-rt-0.9.6-h476cb7c_0.conda
+      - conda: https://prefix.dev/glatzel/linux-64/libcap-ng-dev-1.0-h476cb7c_0.conda
+      - conda: https://prefix.dev/glatzel/linux-64/libcap-ng-rt-1.0-h476cb7c_0.conda
 packages:
 - conda: https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-20_gnu.conda
   build_number: 20
@@ -61,26 +61,26 @@ packages:
     - _openmp_mutex >=4.5
   size: 640566
   timestamp: 1790303046034
-- conda: https://prefix.dev/glatzel/linux-64/libcap-ng-dev-0.9.6-h476cb7c_0.conda
-  sha256: bf5b5b291abb33f130dd00ba9254199b27fff260345154a9070f77cad31632bf
-  md5: a4f86f6e70a68b90f60d34d151830ed3
+- conda: https://prefix.dev/glatzel/linux-64/libcap-ng-dev-1.0-h476cb7c_0.conda
+  sha256: b81a6c2e077421b1fd98cf3fc5e8dfe84e70a804b6abe70acea68f208d660f67
+  md5: ca20e4cb290bd978e424ac052f461727
   depends:
-  - __glibc >=2.28,<3.0.a0
   - libgcc >=14
-  - libcap-ng-rt >=0.9.6,<0.10.0a0
+  - __glibc >=2.28,<3.0.a0
+  - libcap-ng-rt >=1.0,<1.1.0a0
   run_exports:
     weak:
-    - libcap-ng-rt >=0.9.6,<0.10.0a0
-  size: 22810
-  timestamp: 1788993883162
-- conda: https://prefix.dev/glatzel/linux-64/libcap-ng-rt-0.9.6-h476cb7c_0.conda
-  sha256: 2a93d56e538399be24c74c6307e6abc98348f869ca641295b91ea8912304b642
-  md5: 5571b55e64602f80b0ac7cabdf5947e5
+    - libcap-ng-rt >=1.0,<1.1.0a0
+  size: 24876
+  timestamp: 1796170723828
+- conda: https://prefix.dev/glatzel/linux-64/libcap-ng-rt-1.0-h476cb7c_0.conda
+  sha256: 9d039d75290e526de8e47003605cb2b5358ecca206936bf150e90f7a09713413
+  md5: 232aefb176f245f7aa56190dde4f396d
   depends:
-  - __glibc >=2.28,<3.0.a0
   - libgcc >=14
+  - __glibc >=2.28,<3.0.a0
   run_exports:
     weak:
-    - libcap-ng-rt >=0.9.6,<0.10.0a0
-  size: 24602
-  timestamp: 1788993883162
+    - libcap-ng-rt >=1.0,<1.1.0a0
+  size: 25720
+  timestamp: 1796170723828

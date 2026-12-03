@@ -31,6 +31,10 @@ export class MobileKeysPanel {
   private _repeatDelayTimer: number | null = null;
   private _repeatIntervalTimer: number | null = null;
   private _viewportHandler: (() => void) | null = null;
+  private _orientationHandler: (() => void) | null = null;
+  private _focusHandler: (() => void) | null = null;
+  private _focusTimers: number[] = [];
+  private _maxViewportHeight = 0;
 
   constructor(
     root: HTMLElement,
@@ -69,16 +73,55 @@ export class MobileKeysPanel {
 
   private _setupVisualViewport() {
     const vv = window.visualViewport;
-    if (!vv) return;
+    this._maxViewportHeight = vv?.height ?? window.innerHeight;
+
     const update = () => {
-      this._appShell.style.height = `${vv.height}px`;
-      this._appShell.style.transform =
-        vv.offsetTop > 0 ? `translateY(${vv.offsetTop}px)` : "";
+      if (window.scrollY !== 0 || window.scrollX !== 0) {
+        window.scrollTo(0, 0);
+      }
+      const height = vv?.height ?? window.innerHeight;
+      const offsetTop = vv ? Math.max(0, vv.offsetTop) : 0;
+
+      this._appShell.style.top = `${offsetTop}px`;
+      this._appShell.style.height = `${height}px`;
+      this._appShell.style.transform = "";
+
+      this._maxViewportHeight = Math.max(this._maxViewportHeight, height);
+      const keyboardOpen = this._maxViewportHeight - height > 120;
+      this._appShell.classList.toggle("keyboard-open", keyboardOpen);
+
       this._callbacks.onLayoutChange();
     };
+
+    const scheduleDelayedUpdates = () => {
+      update();
+      for (const id of this._focusTimers) window.clearTimeout(id);
+      this._focusTimers = [
+        window.setTimeout(update, 120),
+        window.setTimeout(update, 320),
+      ];
+    };
+
+    const onOrientationChange = () => {
+      this._maxViewportHeight =
+        window.visualViewport?.height ?? window.innerHeight;
+      scheduleDelayedUpdates();
+    };
+
     this._viewportHandler = update;
-    vv.addEventListener("resize", update);
-    vv.addEventListener("scroll", update);
+    this._orientationHandler = onOrientationChange;
+    this._focusHandler = scheduleDelayedUpdates;
+
+    if (vv) {
+      vv.addEventListener("resize", update);
+      vv.addEventListener("scroll", update);
+    }
+    window.addEventListener("resize", update);
+    window.addEventListener("orientationchange", onOrientationChange);
+    this._appShell.addEventListener("focusin", scheduleDelayedUpdates);
+    this._appShell.addEventListener("focusout", scheduleDelayedUpdates);
+
+    update();
   }
 
   /** Combine latched/locked CTRL or ALT with soft-keyboard single-char input. */
@@ -283,15 +326,25 @@ export class MobileKeysPanel {
 
   dispose() {
     this._stopRepeat();
-    if (this._viewportHandler && window.visualViewport) {
-      window.visualViewport.removeEventListener(
+    for (const id of this._focusTimers) window.clearTimeout(id);
+    this._focusTimers = [];
+    if (this._viewportHandler) {
+      window.visualViewport?.removeEventListener(
         "resize",
         this._viewportHandler,
       );
-      window.visualViewport.removeEventListener(
+      window.visualViewport?.removeEventListener(
         "scroll",
         this._viewportHandler,
       );
+      window.removeEventListener("resize", this._viewportHandler);
+    }
+    if (this._orientationHandler) {
+      window.removeEventListener("orientationchange", this._orientationHandler);
+    }
+    if (this._focusHandler) {
+      this._appShell.removeEventListener("focusin", this._focusHandler);
+      this._appShell.removeEventListener("focusout", this._focusHandler);
     }
   }
 }

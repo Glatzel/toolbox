@@ -24,7 +24,10 @@ impl RuleError {
     /// Creates a new [`RuleError`] from any string-like reason.
     #[cold]
     #[inline(never)]
-    pub fn new<S>(reason: S) -> Self where S: Into<Cow<'static, str>> {
+    pub fn new<S>(reason: S) -> Self
+    where
+        S: Into<Cow<'static, str>>,
+    {
         Self(Box::from(reason.into().as_ref()))
     }
 

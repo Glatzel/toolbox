@@ -19,7 +19,7 @@ pub struct AppContext {
     pub sessions: Arc<session::SessionManager>,
 }
 
-pub(crate) fn app(shared_state: Arc<AppContext>) -> Router {
+pub fn app(shared_state: Arc<AppContext>) -> Router {
     let router = Router::new()
         .route("/ws", get(xterm::xterm_handler))
         .route("/api/auth/status", get(api::auth_status))

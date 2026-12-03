@@ -74,15 +74,15 @@ impl AuthState {
         })
     }
 
-    pub fn mode(&self) -> &AuthMode {
+    pub const fn mode(&self) -> &AuthMode {
         &self.mode
     }
 
-    pub fn is_required(&self) -> bool {
+    pub const fn is_required(&self) -> bool {
         !matches!(self.mode, AuthMode::None)
     }
 
-    pub fn mode_name(&self) -> &'static str {
+    pub const fn mode_name(&self) -> &'static str {
         match self.mode {
             AuthMode::None => "none",
             AuthMode::Token { .. } => "token",
@@ -90,7 +90,7 @@ impl AuthState {
         }
     }
 
-    pub fn token_secret(&self) -> Option<&str> {
+    pub const fn token_secret(&self) -> Option<&str> {
         match &self.mode {
             AuthMode::Token { secret } => Some(secret.as_str()),
             _ => None,
@@ -112,14 +112,14 @@ impl AuthState {
     }
 
     pub fn is_rate_limited(&self, ip: IpAddr) -> bool {
-        let mut guard = self.failures.lock().unwrap_or_else(|e| e.into_inner());
+        let mut guard = self.failures.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let now = Instant::now();
         guard.retain(|_, (_, first)| now.duration_since(*first) < RATE_LIMIT_WINDOW);
         matches!(guard.get(&ip), Some((count, _)) if *count >= RATE_LIMIT_MAX_ATTEMPTS)
     }
 
     pub fn record_failure(&self, ip: IpAddr) {
-        let mut guard = self.failures.lock().unwrap_or_else(|e| e.into_inner());
+        let mut guard = self.failures.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let now = Instant::now();
         let entry = guard.entry(ip).or_insert((0, now));
         if now.duration_since(entry.1) >= RATE_LIMIT_WINDOW {
@@ -130,7 +130,7 @@ impl AuthState {
     }
 
     pub fn clear_failures(&self, ip: IpAddr) {
-        let mut guard = self.failures.lock().unwrap_or_else(|e| e.into_inner());
+        let mut guard = self.failures.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         guard.remove(&ip);
     }
 

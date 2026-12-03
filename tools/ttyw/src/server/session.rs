@@ -130,7 +130,7 @@ pub struct Session {
     replay: Mutex<ReplayBuffer>,
     broadcast_tx: broadcast::Sender<Bytes>,
     status: RwLock<SessionStatus>,
-    exit_tx: watch::Sender<Option<Option<u32>>>,
+    exit_tx: watch::Sender<Option<u32>>,
 }
 
 impl Session {
@@ -182,7 +182,7 @@ impl Session {
 
         let (writer_tx, mut writer_rx) = mpsc::channel::<Bytes>(WRITER_CAP);
         let (broadcast_tx, _) = broadcast::channel::<Bytes>(BROADCAST_CAP);
-        let (exit_tx, _) = watch::channel::<Option<Option<u32>>>(None);
+        let (exit_tx, _) = watch::channel::<Option<u32>>(None);
         let created = now_ms();
 
         let session = Arc::new(Self {
@@ -228,7 +228,7 @@ impl Session {
                             let mut replay = reader_session
                                 .replay
                                 .lock()
-                                .unwrap_or_else(|e| e.into_inner());
+                                .unwrap_or_else(std::sync::PoisonError::into_inner);
                             replay.push(&data);
                             let _ = reader_session.broadcast_tx.send(data);
                         }
@@ -270,22 +270,22 @@ impl Session {
                 let mut st = waiter_session
                     .status
                     .write()
-                    .unwrap_or_else(|e| e.into_inner());
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
                 *st = SessionStatus::Exited {
                     code,
                     exited_at_ms: now_ms(),
-                };
-            }
-            let _ = waiter_session.exit_tx.send(Some(code));
+                }
+            };
+            let _ = waiter_session.exit_tx.send(code);
         });
 
         Ok(session)
     }
 
     pub fn info(&self) -> SessionInfo {
-        let name = self.name.read().unwrap_or_else(|e| e.into_inner()).clone();
-        let size = *self.size.lock().unwrap_or_else(|e| e.into_inner());
-        let st = *self.status.read().unwrap_or_else(|e| e.into_inner());
+        let name = self.name.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+        let size = *self.size.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let st = *self.status.read().unwrap_or_else(std::sync::PoisonError::into_inner);
         let (status, exit_code) = match st {
             SessionStatus::Running => ("running", None),
             SessionStatus::Exited { code, .. } => ("exited", code),
@@ -306,25 +306,25 @@ impl Session {
     }
 
     pub fn set_name(&self, new_name: String) {
-        let mut guard = self.name.write().unwrap_or_else(|e| e.into_inner());
+        let mut guard = self.name.write().unwrap_or_else(std::sync::PoisonError::into_inner);
         *guard = new_name;
     }
 
     pub fn status(&self) -> SessionStatus {
-        *self.status.read().unwrap_or_else(|e| e.into_inner())
+        *self.status.read().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     pub fn is_running(&self) -> bool {
         matches!(self.status(), SessionStatus::Running)
     }
 
-    pub fn subscribe_exit(&self) -> watch::Receiver<Option<Option<u32>>> {
+    pub fn subscribe_exit(&self) -> watch::Receiver<Option<u32>> {
         self.exit_tx.subscribe()
     }
 
     /// Atomically subscribe to live PTY output and capture the replay snapshot.
     pub fn subscribe_with_snapshot(&self) -> (Bytes, broadcast::Receiver<Bytes>, bool) {
-        let replay = self.replay.lock().unwrap_or_else(|e| e.into_inner());
+        let replay = self.replay.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let rx = self.broadcast_tx.subscribe();
         let had_output = !replay.is_empty();
         let snap = replay.snapshot();
@@ -350,10 +350,10 @@ impl Session {
             pixel_height,
         };
         {
-            let mut size_guard = self.size.lock().unwrap_or_else(|e| e.into_inner());
+            let mut size_guard = self.size.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             *size_guard = new_size;
-        }
-        let master = self.master.lock().unwrap_or_else(|e| e.into_inner());
+        };
+        let master = self.master.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Err(e) = master.resize(new_size) {
             clerk::warn!(session = %self.id, error = %e, "Failed to resize PTY");
         }
@@ -361,11 +361,11 @@ impl Session {
 
     /// Nudge TUIs (vim, htop, etc.) to repaint when reattaching at the same size.
     pub fn nudge_redraw(&self) {
-        let size = *self.size.lock().unwrap_or_else(|e| e.into_inner());
+        let size = *self.size.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if size.cols <= 1 || size.rows == 0 || !self.is_running() {
             return;
         }
-        let master = self.master.lock().unwrap_or_else(|e| e.into_inner());
+        let master = self.master.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut nudged = size;
         nudged.cols = size.cols - 1;
         let _ = master.resize(nudged);
@@ -381,7 +381,7 @@ impl Session {
     }
 
     pub fn kill(&self) {
-        let mut killer = self.killer.lock().unwrap_or_else(|e| e.into_inner());
+        let mut killer = self.killer.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Err(e) = killer.kill() {
             clerk::debug!(session = %self.id, error = %e, "Child kill returned error");
         }
@@ -439,7 +439,7 @@ impl SessionManager {
     pub fn reap_expired(&self) {
         let now = now_ms();
         let to_kill: Vec<Arc<Session>> = {
-            let mut map = self.sessions.write().unwrap_or_else(|e| e.into_inner());
+            let mut map = self.sessions.write().unwrap_or_else(std::sync::PoisonError::into_inner);
             let mut expired_ids = Vec::new();
             for (id, sess) in map.iter() {
                 if sess.clients.load(Ordering::Relaxed) > 0 {
@@ -478,13 +478,13 @@ impl SessionManager {
         args: &Args,
     ) -> mischief::Result<Arc<Session>> {
         {
-            let map = self.sessions.read().unwrap_or_else(|e| e.into_inner());
+            let map = self.sessions.read().unwrap_or_else(std::sync::PoisonError::into_inner);
             mischief::ensure!(
                 map.len() < self.max_sessions,
                 "Maximum number of sessions ({}) reached",
                 self.max_sessions
             );
-        }
+        };
         let id = generate_session_id();
         let seq = self.counter.fetch_add(1, Ordering::Relaxed);
         let session_name = name
@@ -492,7 +492,7 @@ impl SessionManager {
             .filter(|n| !n.is_empty())
             .unwrap_or_else(|| format!("shell-{seq}"));
         let sess = Session::spawn(id.clone(), session_name, false, args)?;
-        let mut map = self.sessions.write().unwrap_or_else(|e| e.into_inner());
+        let mut map = self.sessions.write().unwrap_or_else(std::sync::PoisonError::into_inner);
         map.insert(id, Arc::clone(&sess));
         Ok(sess)
     }
@@ -503,7 +503,7 @@ impl SessionManager {
         let mut map = self
             .ephemeral_sessions
             .write()
-            .unwrap_or_else(|e| e.into_inner());
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         map.insert(id, Arc::clone(&sess));
         Ok(sess)
     }
@@ -513,7 +513,7 @@ impl SessionManager {
             let mut map = self
                 .ephemeral_sessions
                 .write()
-                .unwrap_or_else(|e| e.into_inner());
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             map.remove(id)
         };
         if let Some(s) = sess {
@@ -522,12 +522,12 @@ impl SessionManager {
     }
 
     pub fn get(&self, id: &str) -> Option<Arc<Session>> {
-        let map = self.sessions.read().unwrap_or_else(|e| e.into_inner());
+        let map = self.sessions.read().unwrap_or_else(std::sync::PoisonError::into_inner);
         map.get(id).cloned()
     }
 
     pub fn most_recent_running(&self) -> Option<Arc<Session>> {
-        let map = self.sessions.read().unwrap_or_else(|e| e.into_inner());
+        let map = self.sessions.read().unwrap_or_else(std::sync::PoisonError::into_inner);
         map.values()
             .filter(|s| s.is_running())
             .max_by_key(|s| s.last_active_at_ms.load(Ordering::Relaxed))
@@ -535,7 +535,7 @@ impl SessionManager {
     }
 
     pub fn list(&self) -> Vec<SessionInfo> {
-        let map = self.sessions.read().unwrap_or_else(|e| e.into_inner());
+        let map = self.sessions.read().unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut items: Vec<SessionInfo> = map.values().map(|s| s.info()).collect();
         items.sort_by_key(|a| std::cmp::Reverse(a.last_active_at));
         items
@@ -546,7 +546,7 @@ impl SessionManager {
         if trimmed.is_empty() {
             return None;
         }
-        let map = self.sessions.read().unwrap_or_else(|e| e.into_inner());
+        let map = self.sessions.read().unwrap_or_else(std::sync::PoisonError::into_inner);
         let sess = map.get(id)?;
         sess.set_name(trimmed);
         Some(sess.info())
@@ -554,7 +554,7 @@ impl SessionManager {
 
     pub fn kill_and_remove(&self, id: &str) -> bool {
         let sess = {
-            let mut map = self.sessions.write().unwrap_or_else(|e| e.into_inner());
+            let mut map = self.sessions.write().unwrap_or_else(std::sync::PoisonError::into_inner);
             map.remove(id)
         };
         if let Some(s) = sess {
@@ -567,11 +567,11 @@ impl SessionManager {
 
     pub fn kill_all(&self) {
         let all: Vec<Arc<Session>> = {
-            let mut p = self.sessions.write().unwrap_or_else(|e| e.into_inner());
+            let mut p = self.sessions.write().unwrap_or_else(std::sync::PoisonError::into_inner);
             let mut e = self
                 .ephemeral_sessions
                 .write()
-                .unwrap_or_else(|e| e.into_inner());
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             let mut out: Vec<Arc<Session>> = p.drain().map(|(_, v)| v).collect();
             out.extend(e.drain().map(|(_, v)| v));
             out

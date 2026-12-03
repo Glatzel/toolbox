@@ -10,10 +10,9 @@ use futures::StreamExt;
 use serde::Deserialize;
 use tokio::sync::broadcast;
 
-use crate::server::AppContext;
-use crate::server::auth;
 use crate::server::message::{ReceiveMsg, SendMsg};
 use crate::server::session::{Session, SessionStatus};
+use crate::server::{AppContext, auth};
 
 const REPLAY_CHUNK_BYTES: usize = 64 * 1024;
 const FLOW_HIGH_WATERMARK: usize = 256 * 1024;
@@ -227,7 +226,7 @@ async fn handle_socket(
                             break;
                         }
                     }
-                    let _ = send_json(&mut socket, &SendMsg::Exit { code }).await;
+                    let _ = send_json(&mut socket, &SendMsg::Exit { code:Some(code) }).await;
                     let _ = socket
                         .send(Message::Close(Some(CloseFrame {
                             code: 1000,
@@ -246,7 +245,8 @@ async fn handle_socket(
         }
 
         if flow_control_active && unacked_bytes < FLOW_LOW_WATERMARK {
-            // Normal resume happens automatically on next loop iteration when !paused.
+            // Normal resume happens automatically on next loop iteration when
+            // !paused.
         }
     }
 
@@ -331,15 +331,11 @@ mod tests {
 
     #[rstest::fixture]
     #[allow(unused_braces)]
-    fn state() -> Arc<AppContext> {
-        build_state(false, None)
-    }
+    fn state() -> Arc<AppContext> { build_state(false, None) }
 
     #[fixture]
     #[allow(unused_braces)]
-    fn ephemeral_state() -> Arc<AppContext> {
-        build_state(true, None)
-    }
+    fn ephemeral_state() -> Arc<AppContext> { build_state(true, None) }
 
     async fn answer_dsr_if_present(
         ws: &mut WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>,

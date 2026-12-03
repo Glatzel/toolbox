@@ -21,9 +21,7 @@ pub enum ReceiveMsg {
 }
 
 impl ReceiveMsg {
-    pub fn parse(msg: &str) -> serde_json::Result<Self> {
-        serde_json::from_str(msg)
-    }
+    pub fn parse(msg: &str) -> serde_json::Result<Self> { serde_json::from_str(msg) }
 }
 
 #[derive(Debug, Serialize)]

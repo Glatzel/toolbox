@@ -28,7 +28,8 @@ pub struct Args {
     #[arg(long, default_value_t = false)]
     pub ephemeral: bool,
 
-    /// Idle timeout in seconds before a detached session is reaped (0 = keep until exit)
+    /// Idle timeout in seconds before a detached session is reaped (0 = keep
+    /// until exit)
     #[arg(long, default_value_t = 0)]
     pub session_ttl: u64,
 

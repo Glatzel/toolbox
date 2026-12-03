@@ -109,7 +109,8 @@ fn udp_route_hint() -> Option<Ipv4Addr> {
     }
 }
 
-/// Detect the primary LAN IPv4 address, preferring physical LAN interfaces over VPN/TUN.
+/// Detect the primary LAN IPv4 address, preferring physical LAN interfaces over
+/// VPN/TUN.
 pub fn detect_lan_ipv4() -> Option<IpAddr> {
     let hint = udp_route_hint();
     if let Ok(ifaces) = if_addrs::get_if_addrs() {
@@ -131,7 +132,8 @@ pub fn detect_lan_ipv4() -> Option<IpAddr> {
     hint.map(IpAddr::V4)
 }
 
-/// Build the local and optional network URLs, appending `?token=...` in token auth mode.
+/// Build the local and optional network URLs, appending `?token=...` in token
+/// auth mode.
 pub fn build_urls(
     host: &str,
     qr_host: Option<&str>,
@@ -312,7 +314,8 @@ mod tests {
             },
         ];
 
-        // Even when UDP hint points at eth2 (172.18.0.1), eth1 (192.168.5.11) wins
+        // Even when UDP hint points at eth2 (172.18.0.1), eth1 (192.168.5.11)
+        // wins
         let picked = pick_best_lan_ipv4(&candidates, Some(Ipv4Addr::new(172, 18, 0, 1)));
         assert_eq!(picked, Some(Ipv4Addr::new(192, 168, 5, 11)));
     }

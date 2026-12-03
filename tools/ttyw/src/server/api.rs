@@ -7,10 +7,9 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 
-use crate::server::AppContext;
 use crate::server::auth::AuthState;
-use crate::server::qr;
 use crate::server::session::SessionInfo;
+use crate::server::{AppContext, qr};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

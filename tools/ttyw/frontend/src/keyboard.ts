@@ -3,14 +3,18 @@ import { copyText, readClipboardText } from "./clipboard";
 import { showToast } from "./toast";
 
 const FONT_SIZE_KEY = "ttyw_font_size";
-const DEFAULT_FONT_SIZE = 14;
-const MIN_FONT_SIZE = 9;
-const MAX_FONT_SIZE = 30;
+export const DEFAULT_FONT_SIZE = 14;
+export const MIN_FONT_SIZE = 8;
+export const MAX_FONT_SIZE = 30;
 
 export interface KeyHandlerCallbacks {
   onToggleSearch: () => void;
   onToggleSessions: () => void;
   onFontSizeChange: (size: number) => void;
+}
+
+export function clampFontSize(size: number): number {
+  return Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Math.round(size)));
 }
 
 export function loadSavedFontSize(): number {
@@ -26,7 +30,7 @@ export function loadSavedFontSize(): number {
   return DEFAULT_FONT_SIZE;
 }
 
-function saveFontSize(size: number) {
+export function saveFontSize(size: number) {
   localStorage.setItem(FONT_SIZE_KEY, String(size));
 }
 
@@ -137,8 +141,7 @@ export function attachTerminalKeyHandler(
     if (hasPrimary && !ev.altKey && !ev.shiftKey) {
       if (ev.key === "=" || ev.key === "+") {
         ev.preventDefault();
-        const next = Math.min(
-          MAX_FONT_SIZE,
+        const next = clampFontSize(
           (term.options.fontSize ?? DEFAULT_FONT_SIZE) + 1,
         );
         saveFontSize(next);
@@ -147,8 +150,7 @@ export function attachTerminalKeyHandler(
       }
       if (ev.key === "-") {
         ev.preventDefault();
-        const next = Math.max(
-          MIN_FONT_SIZE,
+        const next = clampFontSize(
           (term.options.fontSize ?? DEFAULT_FONT_SIZE) - 1,
         );
         saveFontSize(next);

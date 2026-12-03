@@ -198,12 +198,19 @@ body {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     opacity: 1;
-    padding: calc(4px + env(safe-area-inset-top, 0px)) 8px 4px 12px;
+    padding: 4px 8px 4px 12px;
     justify-content: space-between;
   }
 
   .m3-pill-main {
     max-width: 60vw;
+  }
+}
+
+@media (display-mode: standalone) and (pointer: coarse),
+  (display-mode: standalone) and (max-width: 768px) {
+  .m3-top-pill {
+    padding-top: calc(4px + env(safe-area-inset-top, 0px));
   }
 }
 

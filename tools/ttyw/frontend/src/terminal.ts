@@ -3,7 +3,13 @@ import { FitAddon } from "@xterm/addon-fit";
 import type { SearchAddon } from "@xterm/addon-search";
 import { ReconnectOverlayAddon } from "./addon/overlay";
 import { FallbackClipboardProvider } from "./clipboard";
-import { attachTerminalKeyHandler, loadSavedFontSize } from "./keyboard";
+import {
+  attachTerminalKeyHandler,
+  clampFontSize,
+  DEFAULT_FONT_SIZE,
+  loadSavedFontSize,
+  saveFontSize,
+} from "./keyboard";
 import { MobileKeysPanel } from "./mobile-keys";
 import { MobileScrollController } from "./mobile-scroll";
 import { SearchUI } from "./search-ui";
@@ -12,6 +18,15 @@ import { showToast } from "./toast";
 
 const SESSION_STORAGE_KEY = "ttyw_session_id";
 const encoder = new TextEncoder();
+
+function isWebKitBrowser(): boolean {
+  const ua = navigator.userAgent;
+  const isSafari = /^((?!chrome|android).)*safari/i.test(ua);
+  const isIOS =
+    /iPad|iPhone|iPod/.test(ua) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  return isSafari || isIOS;
+}
 
 export class TerminalClient {
   term: Terminal;
@@ -33,6 +48,7 @@ export class TerminalClient {
   private _titleListenerDispose: IDisposable | null = null;
   private _resizeObserver: ResizeObserver | null = null;
   private _resizeTimer: number | null = null;
+  private _visibilityHandler: (() => void) | null = null;
 
   private _wsGeneration = 0;
   private _intentionalClose = false;
@@ -126,21 +142,31 @@ export class TerminalClient {
       {
         onSendInput: (data) => this._sendRawInput(data),
         onLayoutChange: () => this.scheduleResize(),
+        onZoom: (delta) => this.stepFontSize(delta),
       },
     );
-    this._mobileScroll = new MobileScrollController(wrapperEl, el, this.term);
+    this._mobileScroll = new MobileScrollController(
+      wrapperEl,
+      el,
+      this.term,
+      (size) => this.setFontSize(size, true),
+    );
 
     attachTerminalKeyHandler(this.term, {
       onToggleSearch: () => this._searchUI.toggle(),
       onToggleSessions: () => void this._sessionsUI.toggleModal(),
-      onFontSizeChange: (size) => {
-        this.term.options.fontSize = size;
-        this.scheduleResize();
-      },
+      onFontSizeChange: (size) => this.setFontSize(size),
     });
 
     this._resizeObserver = new ResizeObserver(() => this.scheduleResize());
     this._resizeObserver.observe(wrapperEl);
+
+    this._visibilityHandler = () => {
+      if (!document.hidden) {
+        this.term.refresh(0, this.term.rows - 1);
+      }
+    };
+    document.addEventListener("visibilitychange", this._visibilityHandler);
 
     void this._loadHeavyAddons();
     this._sessionId = this._initialSessionId();
@@ -169,6 +195,7 @@ export class TerminalClient {
   }
 
   private async _loadHeavyAddons() {
+    const useWebgl = !isWebKitBrowser();
     const [
       webglRes,
       imageRes,
@@ -177,7 +204,7 @@ export class TerminalClient {
       webLinksRes,
       unicodeRes,
     ] = await Promise.allSettled([
-      import("@xterm/addon-webgl"),
+      useWebgl ? import("@xterm/addon-webgl") : Promise.resolve(null),
       import("@xterm/addon-image"),
       import("@xterm/addon-search"),
       import("@xterm/addon-clipboard"),
@@ -185,7 +212,7 @@ export class TerminalClient {
       import("@xterm/addon-unicode11"),
     ]);
 
-    if (webglRes.status === "fulfilled") {
+    if (webglRes.status === "fulfilled" && webglRes.value) {
       try {
         const webgl = new webglRes.value.WebglAddon();
         webgl.onContextLoss(() => webgl.dispose());
@@ -442,6 +469,24 @@ export class TerminalClient {
     }
   }
 
+  setFontSize(size: number, announce = false) {
+    const clamped = clampFontSize(size);
+    const current = this.term.options.fontSize ?? DEFAULT_FONT_SIZE;
+    if (clamped === current) {
+      if (announce) showToast(`Font ${clamped}px`, 900);
+      return;
+    }
+    saveFontSize(clamped);
+    this.term.options.fontSize = clamped;
+    this.scheduleResize();
+    if (announce) showToast(`Font ${clamped}px`, 900);
+  }
+
+  stepFontSize(delta: number) {
+    const current = this.term.options.fontSize ?? DEFAULT_FONT_SIZE;
+    this.setFontSize(current + delta, true);
+  }
+
   scheduleResize() {
     if (this._resizeTimer !== null) {
       window.clearTimeout(this._resizeTimer);
@@ -494,6 +539,10 @@ export class TerminalClient {
     this._binaryListenerDispose?.dispose();
     this._titleListenerDispose?.dispose();
     this._resizeObserver?.disconnect();
+    if (this._visibilityHandler) {
+      document.removeEventListener("visibilitychange", this._visibilityHandler);
+      this._visibilityHandler = null;
+    }
     this._mobileKeys.dispose();
     this._mobileScroll.dispose();
     this._searchUI.dispose();

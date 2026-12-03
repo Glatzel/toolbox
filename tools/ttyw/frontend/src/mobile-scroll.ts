@@ -1,4 +1,5 @@
 import type { IDisposable, Terminal } from "@xterm/xterm";
+import { clampFontSize, DEFAULT_FONT_SIZE } from "./keyboard";
 
 const SCROLL_SLOP_PX = 8;
 const IDLE_HIDE_MS = 1500;
@@ -17,6 +18,10 @@ export class MobileScrollController {
 
   private _draggingThumb = false;
   private _touchScrolling = false;
+  private _pinching = false;
+  private _pinchStartDist = 0;
+  private _pinchStartFontSize = DEFAULT_FONT_SIZE;
+  private _pinchLastApplied = 0;
   private _touchStartX = 0;
   private _touchStartY = 0;
   private _lastTouchY = 0;
@@ -26,12 +31,13 @@ export class MobileScrollController {
 
   private _onTouchStart = (e: TouchEvent) => this._handleTouchStart(e);
   private _onTouchMove = (e: TouchEvent) => this._handleTouchMove(e);
-  private _onTouchEnd = () => this._handleTouchEnd();
+  private _onTouchEnd = (e: TouchEvent) => this._handleTouchEnd(e);
 
   constructor(
     private _wrapperEl: HTMLElement,
     private _termEl: HTMLElement,
     private _term: Terminal,
+    private _onFontSizeChange: (size: number) => void,
   ) {
     this._track = document.createElement("div");
     this._track.className = "m3-scroll-track hidden";
@@ -132,10 +138,24 @@ export class MobileScrollController {
 
   private _handleTouchStart(e: TouchEvent) {
     this._stopMomentum();
-    if (e.touches.length !== 1) {
+    if (e.touches.length === 2) {
       this._touchScrolling = false;
+      this._pinching = true;
+      this._pinchStartDist = Math.max(
+        1,
+        touchDistance(e.touches[0], e.touches[1]),
+      );
+      this._pinchStartFontSize =
+        this._term.options.fontSize ?? DEFAULT_FONT_SIZE;
+      this._pinchLastApplied = this._pinchStartFontSize;
       return;
     }
+    if (e.touches.length !== 1) {
+      this._touchScrolling = false;
+      this._pinching = false;
+      return;
+    }
+    if (this._pinching) return;
     const t = e.touches[0];
     this._touchStartX = t.clientX;
     this._touchStartY = t.clientY;
@@ -147,7 +167,32 @@ export class MobileScrollController {
   }
 
   private _handleTouchMove(e: TouchEvent) {
-    if (e.touches.length !== 1 || this._draggingThumb) return;
+    if (this._draggingThumb) return;
+    if (e.touches.length === 2) {
+      e.preventDefault();
+      if (!this._pinching) {
+        this._pinching = true;
+        this._touchScrolling = false;
+        this._pinchStartDist = Math.max(
+          1,
+          touchDistance(e.touches[0], e.touches[1]),
+        );
+        this._pinchStartFontSize =
+          this._term.options.fontSize ?? DEFAULT_FONT_SIZE;
+        this._pinchLastApplied = this._pinchStartFontSize;
+      }
+      const dist = touchDistance(e.touches[0], e.touches[1]);
+      const next = clampFontSize(
+        this._pinchStartFontSize * (dist / this._pinchStartDist),
+      );
+      if (next !== this._pinchLastApplied) {
+        this._pinchLastApplied = next;
+        this._onFontSizeChange(next);
+      }
+      return;
+    }
+    if (this._pinching) return;
+    if (e.touches.length !== 1) return;
     if (!this._canScrollNormalBuffer()) return;
 
     const t = e.touches[0];
@@ -182,7 +227,13 @@ export class MobileScrollController {
     this._revealTrack();
   }
 
-  private _handleTouchEnd() {
+  private _handleTouchEnd(e: TouchEvent) {
+    if (this._pinching) {
+      if (e.touches.length === 0) {
+        this._pinching = false;
+      }
+      return;
+    }
     if (!this._touchScrolling) return;
     this._touchScrolling = false;
     if (Math.abs(this._velocityPxPerFrame) > 1.2) {
@@ -319,4 +370,8 @@ export class MobileScrollController {
     this._track.remove();
     this._jumpBtn.remove();
   }
+}
+
+function touchDistance(a: Touch, b: Touch): number {
+  return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
 }

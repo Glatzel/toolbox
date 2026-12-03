@@ -7,6 +7,7 @@ type ModState = "off" | "latched" | "locked";
 export interface MobileKeysCallbacks {
   onSendInput: (data: string) => void;
   onLayoutChange: () => void;
+  onZoom: (delta: number) => void;
 }
 
 const REPEATABLE_KEYS = new Set([
@@ -229,6 +230,8 @@ export class MobileKeysPanel {
         <button type="button" class="m3-ek-chip" data-act="copy">Copy</button>
         <button type="button" class="m3-ek-chip" data-act="paste">Paste</button>
         <button type="button" class="m3-ek-chip" data-act="fn">Fn</button>
+        <button type="button" class="m3-ek-chip" data-act="zoom-out" aria-label="Zoom out">A−</button>
+        <button type="button" class="m3-ek-chip" data-act="zoom-in" aria-label="Zoom in">A+</button>
         <button type="button" class="m3-ek-chip m3-ek-spacer" data-act="collapse" aria-label="Collapse keys">Hide</button>
       </div>
       <div class="m3-ek-rows">
@@ -327,6 +330,12 @@ export class MobileKeysPanel {
         this._callbacks.onLayoutChange();
         break;
       }
+      case "zoom-out":
+        this._callbacks.onZoom(-1);
+        break;
+      case "zoom-in":
+        this._callbacks.onZoom(1);
+        break;
       case "collapse": {
         this._collapsed = !this._collapsed;
         btn.textContent = this._collapsed ? "Keys" : "Hide";

@@ -34,7 +34,7 @@ export class MobileKeysPanel {
   private _orientationHandler: (() => void) | null = null;
   private _focusHandler: (() => void) | null = null;
   private _focusTimers: number[] = [];
-  private _maxViewportHeight = 0;
+  private _maxLayoutHeight = 0;
 
   constructor(
     root: HTMLElement,
@@ -73,21 +73,37 @@ export class MobileKeysPanel {
 
   private _setupVisualViewport() {
     const vv = window.visualViewport;
-    this._maxViewportHeight = vv?.height ?? window.innerHeight;
+    const getLayoutHeight = () =>
+      document.documentElement.clientHeight || window.innerHeight;
+    this._maxLayoutHeight = getLayoutHeight();
 
     const update = () => {
       if (window.scrollY !== 0 || window.scrollX !== 0) {
         window.scrollTo(0, 0);
       }
-      const height = vv?.height ?? window.innerHeight;
-      const offsetTop = vv ? Math.max(0, vv.offsetTop) : 0;
 
-      this._appShell.style.top = `${offsetTop}px`;
-      this._appShell.style.height = `${height}px`;
-      this._appShell.style.transform = "";
+      const layoutH = getLayoutHeight();
+      this._maxLayoutHeight = Math.max(this._maxLayoutHeight, layoutH);
 
-      this._maxViewportHeight = Math.max(this._maxViewportHeight, height);
-      const keyboardOpen = this._maxViewportHeight - height > 120;
+      // iOS Safari ignores interactive-widget=resizes-content, so visualViewport
+      // shrinks while layoutH stays full-screen. Android Chrome/Edge shrink layoutH
+      // directly, where inline top/height would conflict with dynamic URL bars.
+      const overlayKeyboard = Boolean(vv && layoutH - vv.height > 120);
+
+      if (overlayKeyboard && vv) {
+        this._appShell.style.top = `${Math.max(0, vv.offsetTop)}px`;
+        this._appShell.style.bottom = "auto";
+        this._appShell.style.height = `${vv.height}px`;
+        this._appShell.style.transform = "";
+      } else {
+        this._appShell.style.top = "";
+        this._appShell.style.bottom = "";
+        this._appShell.style.height = "";
+        this._appShell.style.transform = "";
+      }
+
+      const keyboardOpen =
+        overlayKeyboard || this._maxLayoutHeight - layoutH > 120;
       this._appShell.classList.toggle("keyboard-open", keyboardOpen);
 
       this._callbacks.onLayoutChange();
@@ -103,8 +119,7 @@ export class MobileKeysPanel {
     };
 
     const onOrientationChange = () => {
-      this._maxViewportHeight =
-        window.visualViewport?.height ?? window.innerHeight;
+      this._maxLayoutHeight = getLayoutHeight();
       scheduleDelayedUpdates();
     };
 

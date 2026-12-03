@@ -16,7 +16,7 @@ use owo_colors::OwoColorize;
 use crate::cli::ShowOption;
 
 /// Parsed information extracted from a binary on disk.
-pub(crate) struct BinaryInfo {
+pub struct BinaryInfo {
     /// Deduplicated, sorted list of imported library names.
     imports: Vec<String>,
     #[cfg(target_os = "linux")]
@@ -44,7 +44,7 @@ struct ResolveKey {
 
 struct AncestorNode {
     path: PathBuf,
-    parent: Option<Rc<AncestorNode>>,
+    parent: Option<Rc<Self>>,
 }
 
 impl AncestorNode {
@@ -82,8 +82,7 @@ impl ScanContext {
         let env_var = "LD_LIBRARY_PATH";
 
         let env_paths = env::var_os(env_var)
-            .map(|v| env::split_paths(&v).collect())
-            .unwrap_or_default();
+            .map_or_default(|v| env::split_paths(&v).collect());
 
         Self::with_env_paths(limit, show_option, env_paths)
     }
@@ -100,7 +99,7 @@ impl ScanContext {
         }
     }
 
-    fn exceeds_limit(&self, depth: usize, extra: usize) -> bool {
+    const fn exceeds_limit(&self, depth: usize, extra: usize) -> bool {
         self.limit > 0 && depth.saturating_add(extra) > self.limit
     }
 

@@ -5,41 +5,32 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2026.11.13] - 2026-11-13
+## [2026.12.0] - 2026-12-03
 
 ### Added
 
-- **(mischief)** Split the implementation into `mischief-core`,
-  `mischief-render`, `mischief-macros`, and the `mischief` facade.
-- **(mischief)** Add the `MischiefError` builder and borrowed-or-owned text
-  storage.
-- **(mischief)** Retain foreign error roots for downcasting and represent source
-  chains with private nodes.
-- **(mischief)** Add `Display` for `MischiefError`, `ensure!`, real
-  `source = ...` macro support, and the `IDiagnosis` derive for structs and
-  enums.
-- **(mischief)** Add opt-in `display`, `error`, `from`,
-  `source(foreign)`, `into_report()`, and transparent diagnosis generation.
-- **(mischief)** Add characterization, expansion, trybuild, renamed-dependency,
-  and renderer snapshots.
+- Add some notation type by @Glatzel in [#909](https://github.com/Glatzel/toolbox/pull/909)
+- **(ttyw)** Add persistent sessions, intranet auth, mobile keys, and startup QR by @Glatzel in [#965](https://github.com/Glatzel/toolbox/pull/965)
 
 ### Changed
 
-- **(mischief)** The `std` feature now selects verbose tree rendering.
-- **(mischief)** Verbose reports now begin with `Error:` and include help, code,
-  severity, and URL metadata.
-- **(mischief)** `bail!` and `ensure!` are available without the `macros`
-  feature.
-- **(mischief)** Raise the explicit MSRV to Rust 1.85.
-- **(envoy)** Replace `thiserror` with `IDiagnosis` metadata while preserving
-  the public `Display`, `Error`, and conversion behavior.
+- **(spek)** Improve impl ISignal by @Glatzel in [#910](https://github.com/Glatzel/toolbox/pull/910)
+- Update doc by @Glatzel in [#912](https://github.com/Glatzel/toolbox/pull/912)
+- Layer mischief diagnostics and macros by @Glatzel in [#943](https://github.com/Glatzel/toolbox/pull/943)
+- **(mischief)** Reduce no_std memory usage and fix crate issues by @Glatzel in [#962](https://github.com/Glatzel/toolbox/pull/962)
+- **(arbor,orc)** Optimize rendering and dependency scanning, add tree macros by @Glatzel in [#964](https://github.com/Glatzel/toolbox/pull/964)
 
-### Breaking
+### Documentation
 
-- **(mischief)** `Report` is now opaque and its former tuple field is private.
-- **(mischief)** `MischiefError` no longer implements `Clone`.
-- **(mischief)** Foreign errors converted into `Report` must implement
-  `Error + Send + Sync + 'static` so the concrete root can be retained.
+- Update rax-nmea doc by @Glatzel in [#913](https://github.com/Glatzel/toolbox/pull/913)
+
+### Fixed
+
+- Fuzz by @Glatzel in [#911](https://github.com/Glatzel/toolbox/pull/911)
+
+### Performance
+
+- **(rax)** Optimize rax and rax-nmea, forbid unsafe code, and improve fuzz tests by @Glatzel in [#963](https://github.com/Glatzel/toolbox/pull/963)
 
 ## [2026.10.11] - 2026-10-13
 
@@ -722,6 +713,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Add terminal layer by @Glatzel in [#1](https://github.com/Glatzel/toolbox/pull/1)
 
+[2026.12.0]: https://github.com/Glatzel/toolbox/compare/v2026.10.11..v2026.12.0
 [2026.10.11]: https://github.com/Glatzel/toolbox/compare/v2026.10.5..v2026.10.11
 [2026.10.5]: https://github.com/Glatzel/toolbox/compare/v2026.9.14..v2026.10.5
 [2026.9.14]: https://github.com/Glatzel/toolbox/compare/v2026.9.10..v2026.9.14

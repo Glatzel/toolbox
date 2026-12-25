@@ -1,5 +1,5 @@
 export default {
-  base: "./",
+  base: "/",
   server: {
     proxy: {
       "/ws": {

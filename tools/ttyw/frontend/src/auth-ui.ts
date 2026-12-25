@@ -2,12 +2,20 @@ export interface AuthStatus {
   authRequired: boolean;
   mode: "none" | "token" | "basic";
   authenticated: boolean;
+  filesEnabled: boolean;
+  filesReadonly: boolean;
 }
 
 export async function fetchAuthStatus(): Promise<AuthStatus> {
   const res = await fetch("/api/auth/status", { credentials: "same-origin" });
   if (!res.ok) {
-    return { authRequired: false, mode: "none", authenticated: true };
+    return {
+      authRequired: false,
+      mode: "none",
+      authenticated: true,
+      filesEnabled: true,
+      filesReadonly: false,
+    };
   }
   return (await res.json()) as AuthStatus;
 }

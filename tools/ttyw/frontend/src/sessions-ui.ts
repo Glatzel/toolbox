@@ -19,6 +19,7 @@ export interface SessionsUICallbacks {
   onCreateSession: (name?: string) => Promise<void>;
   onToggleSearch: () => void;
   onToggleMobileKeys: () => void;
+  onOpenFiles?: () => void;
 }
 
 export class SessionsUI {
@@ -51,6 +52,13 @@ export class SessionsUI {
         <button type="button" class="m3-pill-icon" data-act="qr" title="Mobile QR hand-off" aria-label="Show QR code">
           <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M3 11h8V3H3v8zm2-6h4v4H5V5zm8-2v8h8V3h-8zm6 6h-4V5h4v4zM3 21h8v-8H3v8zm2-6h4v4H5v-4zm13-2h-2v3h-3v2h3v3h2v-3h3v-2h-3z"/></svg>
         </button>
+        ${
+          this._callbacks.onOpenFiles
+            ? `<button type="button" class="m3-pill-icon" data-act="files" title="Files (Ctrl+Shift+E)" aria-label="Open Files">
+                 <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>
+               </button>`
+            : ""
+        }
       </span>
     `;
     container.prepend(this._pill);
@@ -66,6 +74,7 @@ export class SessionsUI {
       else if (act === "find") this._callbacks.onToggleSearch();
       else if (act === "keys") this._callbacks.onToggleMobileKeys();
       else if (act === "qr") void this.showQrModal();
+      else if (act === "files") this._callbacks.onOpenFiles?.();
     });
   }
 

@@ -2,24 +2,37 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use axum::Router;
-use axum::routing::{get, patch, post};
+use axum::extract::DefaultBodyLimit;
+use axum::routing::{any, get, patch, post};
 
 pub mod api;
 pub mod auth;
+pub mod files;
 #[cfg(not(debug_assertions))]
 mod frontend;
 pub mod message;
 pub mod qr;
 pub mod session;
 pub mod xterm;
+pub mod zip;
 
 pub struct AppContext {
     pub args: crate::cli::Args,
     pub auth: auth::AuthState,
     pub sessions: Arc<session::SessionManager>,
+    pub files: files::FilesConfig,
 }
 
 pub fn app(shared_state: Arc<AppContext>) -> Router {
+    let file_routes = Router::new()
+        .route("/files", any(files::files_root_handler))
+        .route("/files/", any(files::files_root_handler))
+        .route("/files/{*path}", any(files::files_path_handler))
+        .route("/api/files", any(files::api_files_root_handler))
+        .route("/api/files/", any(files::api_files_root_handler))
+        .route("/api/files/{*path}", any(files::api_files_path_handler))
+        .layer(DefaultBodyLimit::disable());
+
     let router = Router::new()
         .route("/ws", get(xterm::xterm_handler))
         .route("/api/auth/status", get(api::auth_status))
@@ -33,7 +46,8 @@ pub fn app(shared_state: Arc<AppContext>) -> Router {
             "/api/sessions/{id}",
             patch(api::rename_session).delete(api::delete_session),
         )
-        .route("/api/qr", get(api::qr_svg));
+        .route("/api/qr", get(api::qr_svg))
+        .merge(file_routes);
 
     clerk::debug!("Registered routes: /ws, /api/*");
 
@@ -99,6 +113,7 @@ pub async fn start_server(shared_state: Arc<AppContext>) -> mischief::Result<()>
         port,
         &shared_state.auth,
         !shared_state.args.no_qr,
+        shared_state.files.enabled,
     );
 
     axum::serve(

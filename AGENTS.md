@@ -2,7 +2,7 @@
 
 ## Git Worktrees
 
-- Default worktree directory: `.worktree/` (already listed in `.gitignore`).
+- **Always** use a git worktree under `.worktree/` (already listed in `.gitignore`) when making changes — never edit directly on the main checkout.
 - Create new worktrees under `.worktree/<slug>` on a branch such as `feat/<slug>` or `fix/<slug>` (for example, `git worktree add -b feat/improve-ttyw .worktree/improve-ttyw main`).
 
 ## Repository Layout

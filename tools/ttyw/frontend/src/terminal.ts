@@ -62,6 +62,7 @@ export class TerminalClient {
     wrapperEl: HTMLElement,
     appShellEl: HTMLElement,
     mobileKeysRoot: HTMLElement,
+    onOpenFiles?: () => void,
   ) {
     this.term = new Terminal({
       allowProposedApi: true,
@@ -134,6 +135,7 @@ export class TerminalClient {
       onCreateSession: (name) => this.createAndSwitchSession(name),
       onToggleSearch: () => this._searchUI.toggle(),
       onToggleMobileKeys: () => this._mobileKeys.toggleVisibility(),
+      onOpenFiles,
     });
     this._mobileKeys = new MobileKeysPanel(
       mobileKeysRoot,
@@ -156,6 +158,7 @@ export class TerminalClient {
       onToggleSearch: () => this._searchUI.toggle(),
       onToggleSessions: () => void this._sessionsUI.toggleModal(),
       onFontSizeChange: (size) => this.setFontSize(size),
+      onOpenFiles,
     });
 
     this._resizeObserver = new ResizeObserver(() => this.scheduleResize());

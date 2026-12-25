@@ -22,16 +22,30 @@ fn extract_query_param<'a>(query: &'a str, key: &str) -> Option<&'a str> {
     None
 }
 
+pub fn serve_spa_index() -> Response {
+    match FrontEnd::get("index.html") {
+        Some(content) => {
+            let mut res = Html(String::from_utf8(content.data.into_owned()).unwrap_or_default())
+                .into_response();
+            res.headers_mut()
+                .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+            res
+        }
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
 pub async fn static_handler(State(state): State<Arc<AppContext>>, uri: Uri) -> impl IntoResponse {
     let raw_path = uri.path().trim_start_matches('/');
-    if raw_path.is_empty()
+    if (raw_path.is_empty() || raw_path == "files" || raw_path.starts_with("files/"))
         && let Some(query) = uri.query()
         && let Some(tok) = extract_query_param(query, "token")
         && state.auth.verify_token(tok)
     {
+        let base_path = uri.path();
         let redirect_target = match extract_query_param(query, "session") {
-            Some(sid) => format!("/?session={sid}"),
-            None => String::from("/"),
+            Some(sid) => format!("{base_path}?session={sid}"),
+            None => base_path.to_owned(),
         };
         let mut res = Redirect::to(&redirect_target).into_response();
         if let Ok(val) = HeaderValue::from_str(&state.auth.create_session_cookie_header()) {
@@ -63,23 +77,6 @@ pub async fn static_handler(State(state): State<Arc<AppContext>>, uri: Uri) -> i
                 .body(axum::body::Body::from(content.data.into_owned()))
                 .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
         }
-        None => match FrontEnd::get("index.html") {
-            Some(content) => {
-                clerk::debug!(path, "Asset not found, falling back to index.html");
-                let mut res =
-                    Html(String::from_utf8(content.data.into_owned()).unwrap_or_default())
-                        .into_response();
-                res.headers_mut()
-                    .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
-                res
-            }
-            None => {
-                clerk::warn!(
-                    path,
-                    "Asset not found and index.html missing — returning 404"
-                );
-                StatusCode::NOT_FOUND.into_response()
-            }
-        },
+        None => serve_spa_index(),
     }
 }

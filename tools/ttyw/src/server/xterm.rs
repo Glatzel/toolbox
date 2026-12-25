@@ -301,6 +301,10 @@ mod tests {
             auth,
             no_qr: true,
             qr_host: None,
+            files_dir: None,
+            files_readonly: false,
+            no_files: false,
+            files_hidden: Vec::new(),
         }
     }
 
@@ -322,10 +326,12 @@ mod tests {
         let args = make_args(ephemeral, auth);
         let auth_state = AuthState::from_cli(args.auth.as_deref()).unwrap();
         let sessions = SessionManager::new(&args);
+        let files = crate::server::files::FilesConfig::from_args(&args);
         Arc::new(AppContext {
             args,
             auth: auth_state,
             sessions,
+            files,
         })
     }
 

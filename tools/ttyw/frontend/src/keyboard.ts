@@ -11,6 +11,7 @@ export interface KeyHandlerCallbacks {
   onToggleSearch: () => void;
   onToggleSessions: () => void;
   onFontSizeChange: (size: number) => void;
+  onOpenFiles?: () => void;
 }
 
 export function clampFontSize(size: number): number {
@@ -134,6 +135,13 @@ export function attachTerminalKeyHandler(
     if (hasPrimary && ev.shiftKey && lowerKey === "s") {
       ev.preventDefault();
       callbacks.onToggleSessions();
+      return false;
+    }
+
+    // File server switcher: Ctrl+Shift+E
+    if (hasPrimary && ev.shiftKey && lowerKey === "e") {
+      ev.preventDefault();
+      callbacks.onOpenFiles?.();
       return false;
     }
 

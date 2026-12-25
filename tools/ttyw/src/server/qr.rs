@@ -140,6 +140,7 @@ pub fn build_urls(
     port: u16,
     auth: &AuthState,
     session_id: Option<&str>,
+    sub_path: Option<&str>,
 ) -> (String, Option<String>) {
     let query = match (auth.token_secret(), session_id) {
         (Some(tok), Some(sid)) => format!("?token={tok}&session={sid}"),
@@ -148,7 +149,12 @@ pub fn build_urls(
         (None, None) => String::new(),
     };
 
-    let local_url = format!("http://localhost:{port}/{query}");
+    let clean_path = match sub_path {
+        Some(p) if p == "/files" || p.starts_with("/files/") => p,
+        _ => "/",
+    };
+
+    let local_url = format!("http://localhost:{port}{clean_path}{query}");
     let network_host = if let Some(override_host) = qr_host.filter(|h| !h.trim().is_empty()) {
         Some(override_host.trim().to_owned())
     } else if host == "0.0.0.0" || host == "::" {
@@ -158,7 +164,7 @@ pub fn build_urls(
     } else {
         Some(host.to_owned())
     };
-    let network_url = network_host.map(|h| format!("http://{h}:{port}/{query}"));
+    let network_url = network_host.map(|h| format!("http://{h}:{port}{clean_path}{query}"));
     (local_url, network_url)
 }
 
@@ -232,13 +238,18 @@ pub fn print_startup_banner(
     port: u16,
     auth: &AuthState,
     show_qr: bool,
+    files_enabled: bool,
 ) {
-    let (local_url, network_url) = build_urls(host, qr_host, port, auth, None);
+    let (local_url, network_url) = build_urls(host, qr_host, port, auth, None, None);
     let qr_url = network_url.as_deref().unwrap_or(&local_url);
 
     clerk::info!(url = %local_url, "Local URL");
     if let Some(ref net) = network_url {
         clerk::info!(url = %net, "Network URL");
+    }
+    if files_enabled {
+        let (local_files, net_files) = build_urls(host, qr_host, port, auth, None, Some("/files"));
+        clerk::info!(local = %local_files, network = ?net_files, "Files URL");
     }
 
     match auth.mode() {

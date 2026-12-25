@@ -53,12 +53,37 @@ pub struct Args {
     #[arg(long)]
     pub qr_host: Option<String>,
 
+    /// Root directory for the integrated file server (defaults to
+    /// --working-directory)
+    #[arg(long)]
+    pub files_dir: Option<PathBuf>,
+
+    /// Serve files in read-only mode (disable upload, edit, delete, rename,
+    /// WebDAV writes)
+    #[arg(long, default_value_t = false)]
+    pub files_readonly: bool,
+
+    /// Disable the integrated file server completely
+    #[arg(long, default_value_t = false)]
+    pub no_files: bool,
+
+    /// Comma-separated file/directory name patterns to hide in the file server
+    #[arg(long, value_delimiter = ',')]
+    pub files_hidden: Vec<String>,
+
     /// Command and optional arguments to run inside the PTY
     #[arg(trailing_var_arg = true)]
     pub cmd: Vec<String>,
 }
 
 impl Args {
+    /// Resolve the root directory for the integrated file server.
+    pub fn resolved_files_dir(&self) -> PathBuf {
+        self.files_dir
+            .clone()
+            .unwrap_or_else(|| self.working_directory.clone())
+    }
+
     /// Resolve the executable and argument list for the PTY child process.
     pub fn resolved_cmd(&self) -> (String, Vec<String>) {
         if let Some((program, rest)) = self.cmd.split_first() {
@@ -94,10 +119,12 @@ pub async fn main() -> mischief::Result<()> {
     let auth = crate::server::auth::AuthState::from_cli(args.auth.as_deref())
         .wrap_err("Invalid --auth configuration")?;
     let sessions = crate::server::session::SessionManager::new(&args);
+    let files = crate::server::files::FilesConfig::from_args(&args);
     let state = Arc::new(crate::server::AppContext {
         args,
         auth,
         sessions,
+        files,
     });
     crate::server::start_server(state)
         .await

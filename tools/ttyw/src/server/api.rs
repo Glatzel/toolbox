@@ -17,6 +17,8 @@ pub struct AuthStatusResponse {
     pub auth_required: bool,
     pub mode: &'static str,
     pub authenticated: bool,
+    pub files_enabled: bool,
+    pub files_readonly: bool,
 }
 
 #[derive(Deserialize)]
@@ -39,6 +41,7 @@ pub struct RenameSessionRequest {
 #[derive(Deserialize)]
 pub struct QrQuery {
     pub session: Option<String>,
+    pub path: Option<String>,
 }
 
 fn unauthorized() -> Response {
@@ -57,6 +60,8 @@ pub async fn auth_status(
         auth_required: state.auth.is_required(),
         mode: state.auth.mode_name(),
         authenticated: state.auth.is_authenticated(&headers),
+        files_enabled: state.files.enabled,
+        files_readonly: state.files.readonly,
     })
 }
 
@@ -214,6 +219,7 @@ pub async fn qr_svg(
         state.args.port,
         &state.auth,
         query.session.as_deref(),
+        query.path.as_deref(),
     );
     let target = network_url.as_deref().unwrap_or(&local_url);
     match qr::render_qr_svg(target) {

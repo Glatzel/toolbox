@@ -12,9 +12,9 @@ use alloc::vec::Vec;
 use arbor::protocol::{IIndent, Layer, Line};
 use arbor::renders::OwnedRender;
 use arbor::trees::OwnedTree;
+use gloss::AnnotationKind;
 #[cfg(feature = "color")]
 pub use gloss::AnsiTheme;
-use gloss::AnnotationKind;
 pub use gloss::{
     Decor, IDecor, IHighlighter, ISnippetTheme, NoHighlight, PlainTheme, RenderOptions,
     SnippetRenderer,
@@ -585,7 +585,12 @@ fn write_prefixed_prose(
 
     #[cfg(feature = "textwrap")]
     let budget = if width > 0 {
-        width.saturating_sub(first_prefix.chars().count().max(other_prefix.chars().count()))
+        width.saturating_sub(
+            first_prefix
+                .chars()
+                .count()
+                .max(other_prefix.chars().count()),
+        )
     } else {
         0
     };

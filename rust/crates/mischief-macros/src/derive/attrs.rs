@@ -268,7 +268,8 @@ pub(crate) fn parse_field_roles(fields: &[&Field]) -> Result<FieldRoles> {
                     });
                     Ok(())
                 } else {
-                    Err(meta.error("expected one of: `source`, `from`, `description`, `code`, `span`"))
+                    Err(meta
+                        .error("expected one of: `source`, `from`, `description`, `code`, `span`"))
                 }
             })?;
         }

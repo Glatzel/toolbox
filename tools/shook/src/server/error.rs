@@ -70,11 +70,9 @@ mod tests {
 
     #[test]
     fn from_json_report_preserves_spans_and_bad_request() {
-        let report = mischief_serde::json::from_str::<serde_json::Value>(
-            "webhook.json",
-            "{\"action\": }",
-        )
-        .unwrap_err();
+        let report =
+            mischief_serde::json::from_str::<serde_json::Value>("webhook.json", "{\"action\": }")
+                .unwrap_err();
         let err = ShookServerError::from_json_report(report);
         assert!(!err.to_string().is_empty());
         assert!(!err.code_spans().is_empty());

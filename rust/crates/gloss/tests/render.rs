@@ -1,6 +1,4 @@
-use gloss::{
-    Annotation, Decor, RenderOptions, Snippet, SnippetRenderer, SourceSpan, SourceText,
-};
+use gloss::{Annotation, Decor, RenderOptions, Snippet, SnippetRenderer, SourceSpan, SourceText};
 
 fn assert_send_sync<T: Send + Sync + 'static>() {}
 

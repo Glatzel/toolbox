@@ -19,6 +19,5 @@ toml = { workspace = true, optional = true }
 toml_edit = { workspace = true, optional = true }
 
 [dev-dependencies]
-insta.workspace = true
 serde = { workspace = true, features = ["derive"] }
 tempfile.workspace = true

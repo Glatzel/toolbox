@@ -8,7 +8,9 @@ use crate::AnnotationKind;
 /// remains independent of any specific terminal color crate.
 pub trait ISnippetTheme {
     /// Writes gutter borders and header/footer framing.
-    fn fmt_gutter(&self, text: &str, f: &mut fmt::Formatter<'_>) -> fmt::Result { f.write_str(text) }
+    fn fmt_gutter(&self, text: &str, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(text)
+    }
 
     /// Writes line numbers.
     fn fmt_line_number(&self, text: &str, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -16,10 +18,14 @@ pub trait ISnippetTheme {
     }
 
     /// Writes the snippet origin/location text.
-    fn fmt_origin(&self, text: &str, f: &mut fmt::Formatter<'_>) -> fmt::Result { f.write_str(text) }
+    fn fmt_origin(&self, text: &str, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(text)
+    }
 
     /// Writes source code text (when no highlighter overrides it).
-    fn fmt_source(&self, text: &str, f: &mut fmt::Formatter<'_>) -> fmt::Result { f.write_str(text) }
+    fn fmt_source(&self, text: &str, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(text)
+    }
 
     /// Writes underline or multi-line bracket glyphs for `kind`.
     fn fmt_annotation(

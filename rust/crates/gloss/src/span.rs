@@ -200,14 +200,10 @@ impl Annotation {
     }
 
     /// Creates an unlabeled [`AnnotationKind::Note`] annotation.
-    pub fn note(span: impl Into<SourceSpan>) -> Self {
-        Self::new(span, AnnotationKind::Note, None)
-    }
+    pub fn note(span: impl Into<SourceSpan>) -> Self { Self::new(span, AnnotationKind::Note, None) }
 
     /// Creates an unlabeled [`AnnotationKind::Help`] annotation.
-    pub fn help(span: impl Into<SourceSpan>) -> Self {
-        Self::new(span, AnnotationKind::Help, None)
-    }
+    pub fn help(span: impl Into<SourceSpan>) -> Self { Self::new(span, AnnotationKind::Help, None) }
 
     /// Attaches or replaces the annotation's label.
     pub fn with_label(mut self, label: impl Into<Cow<'static, str>>) -> Self {

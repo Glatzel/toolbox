@@ -5,9 +5,9 @@ use alloc::borrow::Cow;
 use alloc::boxed::Box;
 use alloc::string::{String, ToString};
 
+use mischief_api::{IDiagnosis, IIntoDiagnosis, MischiefError};
 #[cfg(feature = "std")]
 use mischief_api::{ISpanError, ISpanPlugin, Snippet, SourceText};
-use mischief_api::{IDiagnosis, IIntoDiagnosis, MischiefError};
 #[cfg(all(feature = "backtrace", debug_assertions))]
 use mischief_render::Backtrace;
 

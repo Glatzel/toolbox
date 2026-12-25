@@ -1,7 +1,6 @@
-use alloc::format;
 use alloc::string::{String, ToString};
-use alloc::vec;
 use alloc::vec::Vec;
+use alloc::{format, vec};
 use core::fmt::{self, Display, Write as _};
 
 use crate::decor::IDecor;
@@ -176,7 +175,10 @@ where
         }
 
         let resolved = resolve_annotations(src, &lines, anns);
-        let num_tracks = resolved.iter().filter(|a| a.start_line < a.end_line).count();
+        let num_tracks = resolved
+            .iter()
+            .filter(|a| a.start_line < a.end_line)
+            .count();
 
         let visible_lines = compute_visible_lines(&lines, &resolved, &self.options);
         if visible_lines.is_empty() {
@@ -356,13 +358,7 @@ where
 
         if num_tracks > 0 {
             if let Some((resolved, line_idx, is_underline_row)) = multiline_state {
-                self.write_multiline_tracks(
-                    f,
-                    resolved,
-                    line_idx,
-                    num_tracks,
-                    is_underline_row,
-                )?;
+                self.write_multiline_tracks(f, resolved, line_idx, num_tracks, is_underline_row)?;
             } else {
                 for _ in 0..num_tracks {
                     f.write_char(' ')?;
@@ -489,12 +485,7 @@ where
         }
 
         for ann in multiline_starts {
-            self.write_gutter_blank(
-                f,
-                num_width,
-                num_tracks,
-                Some((resolved, line.index, true)),
-            )?;
+            self.write_gutter_blank(f, num_width, num_tracks, Some((resolved, line.index, true)))?;
             let col = byte_to_visual_col(line.text, ann.start_byte_in_line, self.options.tab_width)
                 .saturating_sub(window_start)
                 .saturating_add(left_pad_cols);
@@ -519,12 +510,7 @@ where
         }
 
         for ann in multiline_ends {
-            self.write_gutter_blank(
-                f,
-                num_width,
-                num_tracks,
-                Some((resolved, line.index, true)),
-            )?;
+            self.write_gutter_blank(f, num_width, num_tracks, Some((resolved, line.index, true)))?;
             let end_col =
                 byte_to_visual_col(line.text, ann.end_byte_in_line, self.options.tab_width)
                     .saturating_sub(window_start)
@@ -578,7 +564,8 @@ where
             }
         }
 
-        // Check if a single rightmost label can sit inline on the underline row.
+        // Check if a single rightmost label can sit inline on the underline
+        // row.
         let labeled_indices: Vec<usize> = spans
             .iter()
             .enumerate()
@@ -593,12 +580,7 @@ where
                 .any(|(j, other)| j != last_i && other.col_end > span.col_end)
         });
 
-        self.write_gutter_blank(
-            f,
-            num_width,
-            num_tracks,
-            Some((resolved, line_idx, false)),
-        )?;
+        self.write_gutter_blank(f, num_width, num_tracks, Some((resolved, line_idx, false)))?;
 
         let mut col = 0;
         while col < cells.len() {
@@ -640,12 +622,7 @@ where
             .collect();
 
         for (stack_pos, span) in stacked.iter().enumerate().rev() {
-            self.write_gutter_blank(
-                f,
-                num_width,
-                num_tracks,
-                Some((resolved, line_idx, false)),
-            )?;
+            self.write_gutter_blank(f, num_width, num_tracks, Some((resolved, line_idx, false)))?;
 
             let target_col = span.col_start;
             let mut cur_col = 0usize;
@@ -815,9 +792,7 @@ fn compute_visible_lines(
 
     let mut include = vec![false; lines.len()];
     for ann in resolved {
-        let first = ann
-            .start_line
-            .saturating_sub(options.context_lines_before);
+        let first = ann.start_line.saturating_sub(options.context_lines_before);
         let last = (ann.end_line + options.context_lines_after).min(lines.len() - 1);
         for slot in &mut include[first..=last] {
             *slot = true;
@@ -825,7 +800,8 @@ fn compute_visible_lines(
     }
 
     if options.fold {
-        // Fill small gaps <= fold_threshold so we don't emit a fold line for 1-2 lines.
+        // Fill small gaps <= fold_threshold so we don't emit a fold line for
+        // 1-2 lines.
         let mut idx = 0usize;
         while idx < include.len() {
             if !include[idx] {

@@ -72,10 +72,7 @@ fn token_span_before_column(source: &str, line: usize, col: usize) -> Option<Sou
     let line_start = source[..end_span.offset()]
         .rfind('\n')
         .map_or(0, |idx| idx + 1);
-    let rest_of_line = source[end_span.offset()..]
-        .split('\n')
-        .next()
-        .unwrap_or("");
+    let rest_of_line = source[end_span.offset()..].split('\n').next().unwrap_or("");
     let include_closing_quote = rest_of_line.starts_with('"');
     let token_end = if include_closing_quote {
         end_span.offset() + 1
@@ -87,8 +84,8 @@ fn token_span_before_column(source: &str, line: usize, col: usize) -> Option<Sou
         return None;
     }
 
-    // If `serde_json` Data error points at the closing quote of a string literal,
-    // highlight the whole string literal on the same line.
+    // If `serde_json` Data error points at the closing quote of a string
+    // literal, highlight the whole string literal on the same line.
     if prefix.ends_with('"') && prefix.len() >= 2 {
         let bytes = prefix.as_bytes();
         let mut i = bytes.len() - 1;
@@ -108,11 +105,11 @@ fn token_span_before_column(source: &str, line: usize, col: usize) -> Option<Sou
         }
     }
 
-    // Otherwise check if `prefix` ends with a primitive JSON token (number, bool, null).
+    // Otherwise check if `prefix` ends with a primitive JSON token (number,
+    // bool, null).
     let prefix_before = source.get(line_start..end_span.offset())?;
-    let trimmed_end = prefix_before.trim_end_matches(|c: char| {
-        c.is_ascii_alphanumeric() || matches!(c, '.' | '+' | '-')
-    });
+    let trimmed_end = prefix_before
+        .trim_end_matches(|c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '+' | '-'));
     if trimmed_end.len() < prefix_before.len() {
         return Some(SourceSpan::from_range(
             line_start + trimmed_end.len()..end_span.offset(),
@@ -122,7 +119,8 @@ fn token_span_before_column(source: &str, line: usize, col: usize) -> Option<Sou
     None
 }
 
-/// Extension trait attaching JSON source spans to `Result<T, serde_json::Error>`.
+/// Extension trait attaching JSON source spans to `Result<T,
+/// serde_json::Error>`.
 pub trait JsonMischiefExt<T> {
     /// Converts a JSON error into a spanned [`Report`] with an origin name.
     fn into_json_mischief(

@@ -28,11 +28,11 @@
 
 extern crate self as mischief_api;
 
-#[cfg(feature = "std")]
-pub use mischief_core::{ISpanError, ISpanPlugin};
 pub use mischief_core::{
     Annotation, AnnotationKind, DescriptionDisplay, IAsDiagnosis, IAsSnippets, IDiagnosis,
     IErrorSource, IForeignErrorSource, IIntoDiagnosis, IIntoSnippets, MischiefError,
     MischiefErrorBuilder, Severity, Snippet, SourceSpan, SourceText,
 };
+#[cfg(feature = "std")]
+pub use mischief_core::{ISpanError, ISpanPlugin};
 pub use mischief_macros::IDiagnosis;

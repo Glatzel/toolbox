@@ -209,6 +209,8 @@ pub use mischief_api::*;
 pub use mischief_macros::{bail, ensure};
 
 pub use crate::report::{IntoMischief, Report, Result, WrapErr};
+#[cfg(feature = "std")]
+pub use crate::report::{IntoSpannedMischief, IntoSpannedWith};
 pub(crate) mod report;
 #[cfg(feature = "macros")]
 pub use mischief_macros::mischief;

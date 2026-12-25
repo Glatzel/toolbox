@@ -1,6 +1,6 @@
 [package]
 name = "shook"
-version = "2026.12.0"
+version = "2026.12.1"
 edition = "2024"
 
 [dependencies]
@@ -8,6 +8,7 @@ clap-style = { path = "../../rust/crates/clap-style" }
 clerk = { path = "../../rust/crates/clerk", features = ["tracing"] }
 kioyu = { path = "../../rust/crates/kioyu" }
 mischief = { path = "../../rust/crates/mischief" }
+mischief-serde = { path = "../../rust/crates/mischief-serde", default-features = false, features = ["json", "toml"] }
 
 async-trait = "0.1.92"
 axum = "0.8.9"

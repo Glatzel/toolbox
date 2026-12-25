@@ -6,6 +6,8 @@ use alloc::boxed::Box;
 use alloc::string::{String, ToString};
 
 use mischief_api::{IDiagnosis, IIntoDiagnosis, MischiefError};
+#[cfg(feature = "std")]
+use mischief_api::{ISpanError, ISpanPlugin, Snippet, SourceText};
 #[cfg(all(feature = "backtrace", debug_assertions))]
 use mischief_render::Backtrace;
 
@@ -69,6 +71,25 @@ impl Report {
         self.inner.error.downcast_ref()
     }
 
+    /// Attaches a source code snippet to the root diagnosis of this report.
+    #[cfg(feature = "std")]
+    pub fn with_code_span(mut self, snippet: Snippet) -> Self {
+        let placeholder = MischiefError::builder("").build();
+        let current = core::mem::replace(&mut self.inner.error, placeholder);
+        self.inner.error = current.with_code_span(snippet);
+        self
+    }
+
+    /// Attaches multiple source code snippets to the root diagnosis of this
+    /// report.
+    #[cfg(feature = "std")]
+    pub fn with_code_spans(mut self, snippets: impl IntoIterator<Item = Snippet>) -> Self {
+        let placeholder = MischiefError::builder("").build();
+        let current = core::mem::replace(&mut self.inner.error, placeholder);
+        self.inner.error = current.with_code_spans(snippets);
+        self
+    }
+
     /// Renders the report using the configured rendering backend.
     ///
     /// If the `std` feature is enabled, a tree renderer based on `arbor`
@@ -102,6 +123,8 @@ impl IDiagnosis for Report {
     fn help(&self) -> Option<&str> { self.inner.error.help() }
 
     fn url(&self) -> Option<&str> { self.inner.error.url() }
+
+    fn code_spans(&self) -> &[mischief_api::Snippet] { self.inner.error.code_spans() }
 }
 
 /// Formats the report using the configured diagnosis renderer.
@@ -153,6 +176,87 @@ where
             Err(e) => Err(Report::from(e)),
             Ok(v) => Ok(v),
         }
+    }
+}
+
+/// Converts a `Result` whose error implements [`ISpanError`] into a [`Report`]
+/// with source code spans attached.
+#[cfg(feature = "std")]
+pub trait IntoSpannedMischief<T> {
+    /// Converts the error into a spanned [`Report`] with an explicit origin
+    /// name (such as a file path).
+    fn into_spanned_mischief(
+        self,
+        origin: impl Into<Cow<'static, str>>,
+        source: impl Into<SourceText>,
+    ) -> Result<T, Report>;
+
+    /// Converts the error into a spanned [`Report`] without an origin name.
+    fn into_spanned_mischief_anonymous(self, source: impl Into<SourceText>) -> Result<T, Report>;
+}
+
+#[cfg(feature = "std")]
+impl<T, E> IntoSpannedMischief<T> for Result<T, E>
+where
+    E: ISpanError,
+{
+    fn into_spanned_mischief(
+        self,
+        origin: impl Into<Cow<'static, str>>,
+        source: impl Into<SourceText>,
+    ) -> Result<T, Report> {
+        self.map_err(|err| {
+            Report::new(err.into_spanned_diagnosis(source.into(), Some(origin.into())))
+        })
+    }
+
+    fn into_spanned_mischief_anonymous(self, source: impl Into<SourceText>) -> Result<T, Report> {
+        self.map_err(|err| Report::new(err.into_spanned_diagnosis(source.into(), None)))
+    }
+}
+
+/// Converts a `Result` using an explicit stateless [`ISpanPlugin`] adapter.
+#[cfg(feature = "std")]
+pub trait IntoSpannedWith<T, E> {
+    /// Converts the error using plugin `P` with an explicit origin name.
+    fn into_spanned_with<P>(
+        self,
+        origin: impl Into<Cow<'static, str>>,
+        source: impl Into<SourceText>,
+    ) -> Result<T, Report>
+    where
+        P: ISpanPlugin<E>;
+
+    /// Converts the error using plugin `P` without an origin name.
+    fn into_spanned_with_anonymous<P>(self, source: impl Into<SourceText>) -> Result<T, Report>
+    where
+        P: ISpanPlugin<E>;
+}
+
+#[cfg(feature = "std")]
+impl<T, E> IntoSpannedWith<T, E> for Result<T, E> {
+    fn into_spanned_with<P>(
+        self,
+        origin: impl Into<Cow<'static, str>>,
+        source: impl Into<SourceText>,
+    ) -> Result<T, Report>
+    where
+        P: ISpanPlugin<E>,
+    {
+        self.map_err(|err| {
+            Report::new(P::into_spanned_diagnosis(
+                err,
+                source.into(),
+                Some(origin.into()),
+            ))
+        })
+    }
+
+    fn into_spanned_with_anonymous<P>(self, source: impl Into<SourceText>) -> Result<T, Report>
+    where
+        P: ISpanPlugin<E>,
+    {
+        self.map_err(|err| Report::new(P::into_spanned_diagnosis(err, source.into(), None)))
     }
 }
 

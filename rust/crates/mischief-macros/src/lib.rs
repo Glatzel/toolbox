@@ -22,6 +22,7 @@ struct MischiefErrorInput {
     severity: Option<Expr>,
     help: Option<Expr>,
     url: Option<Expr>,
+    span: Option<Expr>,
 }
 
 impl Parse for MischiefErrorInput {
@@ -36,6 +37,7 @@ impl Parse for MischiefErrorInput {
         let mut severity = None;
         let mut help = None;
         let mut url = None;
+        let mut span = None;
         let mut seen_named_arg = false;
 
         while !input.is_empty() {
@@ -57,7 +59,8 @@ impl Parse for MischiefErrorInput {
                     "severity" if severity.is_none() => severity = Some(value),
                     "help" if help.is_none() => help = Some(value),
                     "url" if url.is_none() => url = Some(value),
-                    "source" | "code" | "severity" | "help" | "url" => {
+                    "span" if span.is_none() => span = Some(value),
+                    "source" | "code" | "severity" | "help" | "url" | "span" => {
                         return Err(syn::Error::new(
                             key.span(),
                             format!("duplicate field `{key}`"),
@@ -66,7 +69,7 @@ impl Parse for MischiefErrorInput {
                     _ => {
                         return Err(syn::Error::new(
                             key.span(),
-                            "unexpected field, expected one of: `source`, `code`, `severity`, `help`, `url`",
+                            "unexpected field, expected one of: `source`, `code`, `severity`, `help`, `url`, `span`",
                         ));
                     }
                 }
@@ -90,6 +93,7 @@ impl Parse for MischiefErrorInput {
             severity,
             help,
             url,
+            span,
         })
     }
 }
@@ -189,6 +193,17 @@ fn expand_error(input: &MischiefErrorInput, facade: &TokenStream2) -> TokenStrea
         .url
         .as_ref()
         .map_or_else(|| quote! {}, |value| quote! { .url(#value) });
+    let span = input.span.as_ref().map_or_else(
+        || quote! {},
+        |value| {
+            quote! {
+                .code_spans({
+                    use #facade::IIntoSnippets as _;
+                    (#value).into_snippets()
+                })
+            }
+        },
+    );
     let source = input.source.as_ref().map_or_else(
         || quote! {},
         |value| {
@@ -221,6 +236,7 @@ fn expand_error(input: &MischiefErrorInput, facade: &TokenStream2) -> TokenStrea
                         #severity
                         #help
                         #url
+                        #span
                         #source
                         .build()
                 )
@@ -234,6 +250,7 @@ fn expand_error(input: &MischiefErrorInput, facade: &TokenStream2) -> TokenStrea
                     #severity
                     #help
                     #url
+                    #span
                     #source
                     .build()
             )
@@ -1027,5 +1044,48 @@ mod tests {
         let expanded = expand_idiagnosis(input).to_string();
         assert!(expanded.contains("fn fmt_description"));
         assert!(expanded.contains(":: core :: fmt :: Display :: fmt (& self . 0 , f)"));
+    }
+
+    #[test]
+    fn mischief_span_expansion() {
+        let input: TokenStream = r#""bad token", span = snippet, help = "fix it""#
+            .parse()
+            .expect("macro input should parse");
+
+        assert_snapshot!(expand_mischief(input).to_string());
+    }
+
+    #[test]
+    fn idiagnosis_struct_span_expansion() {
+        let input: TokenStream = r#"
+            #[diagnosis(display, error, description = "parse failed")]
+            struct ParseError {
+                #[diagnosis(span)]
+                snippet: Snippet,
+            }
+        "#
+        .parse()
+        .expect("derive input should parse");
+
+        assert_snapshot!(expand_idiagnosis(input).to_string());
+    }
+
+    #[test]
+    fn idiagnosis_enum_span_expansion() {
+        let input: TokenStream = r#"
+            #[diagnosis(display, error, description = "config error")]
+            enum ConfigError {
+                Missing,
+                #[diagnosis(description = "invalid value")]
+                Invalid {
+                    #[diagnosis(span)]
+                    snippet: Option<Snippet>,
+                },
+            }
+        "#
+        .parse()
+        .expect("derive input should parse");
+
+        assert_snapshot!(expand_idiagnosis(input).to_string());
     }
 }

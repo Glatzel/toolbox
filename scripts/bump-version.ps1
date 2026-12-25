@@ -2,7 +2,7 @@ Set-Location $PSScriptRoot/..
 $idx=0
 $version_base = Get-Date -Format 'yyyy.M.'
 $version="$version_base$idx"
-while($(gh api /repos/Glatzel/template/tags --jq '.[].name') -contains "$tag")
+while($(gh api /repos/Glatzel/toolbox/tags --jq '.[].name') -contains "v$version")
 {
     $idx++
     $version="$version_base$idx"

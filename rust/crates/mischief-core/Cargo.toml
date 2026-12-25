@@ -6,5 +6,8 @@ rust-version.workspace = true
 
 [features]
 default = ["alloc"]
-alloc = []
-std = []
+alloc = ["dep:gloss"]
+std = ["alloc"]
+
+[dependencies]
+gloss = { workspace = true, optional = true }

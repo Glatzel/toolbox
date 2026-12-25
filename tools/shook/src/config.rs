@@ -9,6 +9,7 @@ use std::path::Path;
 pub use devop::*;
 use devop::{ConfigDevOp, RawConfigDevOp};
 use kioyu::{ConfigKioyu, RawConfigKioyu, default_config_kioyu};
+use mischief_serde::toml::TomlMischiefExt as _;
 pub use runner::ConfigRunner;
 use runner::RawConfigRunner;
 use schemars::{JsonSchema, Schema, schema_for};
@@ -76,9 +77,11 @@ impl Config {
             clerk::error!(path = %path.display(), error = %e, "Failed to read config file");
         })?;
 
-        let raw_config: RawConfig = toml::from_str(&content).inspect_err(|e| {
-            clerk::error!(path = %path.display(), error = %e, "Failed to parse config TOML");
-        })?;
+        let raw_config: RawConfig = toml::from_str(&content)
+            .inspect_err(|e| {
+                clerk::error!(path = %path.display(), error = %e, "Failed to parse config TOML");
+            })
+            .into_toml_mischief(path.display().to_string(), content)?;
         clerk::debug!(?raw_config);
         raw_config.validate()?;
 
@@ -176,6 +179,10 @@ mod tests {
         )))
         .unwrap_err();
         println!("{}", err.error().description());
+        if matches!(config_name, "null" | "server_port" | "unknown_field") {
+            assert!(!err.code_spans().is_empty());
+            assert!(format!("{err}").contains(&format!("{config_name}.toml")));
+        }
         insta::with_settings!({filters => vec![
             (r"\n│\n", "\n")
         ]}, {

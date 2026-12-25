@@ -7,8 +7,12 @@ use mischief::IDiagnosis;
 pub enum ShookServerError {
     #[diagnosis(transparent(foreign))]
     Microsandbox(#[diagnosis(from)] microsandbox::MicrosandboxError),
-    #[diagnosis(transparent(foreign))]
-    SerdeJson(#[diagnosis(from)] serde_json::Error),
+    #[diagnosis(description = "{message}")]
+    SerdeJson {
+        message: String,
+        #[diagnosis(span)]
+        spans: Vec<mischief::Snippet>,
+    },
     #[diagnosis(transparent(foreign))]
     Validator(#[diagnosis(from)] validator::ValidationErrors),
 
@@ -18,6 +22,30 @@ pub enum ShookServerError {
     RequestSignaturesMismatch,
     #[diagnosis(description = "{0}")]
     Parse(String),
+}
+
+impl ShookServerError {
+    pub fn from_json_report(report: mischief::Report) -> Self {
+        Self::SerdeJson {
+            message: report.error().description().to_string(),
+            spans: report.code_spans().to_vec(),
+        }
+    }
+}
+
+impl IntoResponse for ShookServerError {
+    fn into_response(self) -> axum::response::Response {
+        match self {
+            Self::Microsandbox(_) => {
+                (StatusCode::INTERNAL_SERVER_ERROR, self.to_string()).into_response()
+            }
+            Self::SerdeJson { .. }
+            | Self::Validator(_)
+            | Self::MissingHeader(_)
+            | Self::RequestSignaturesMismatch
+            | Self::Parse(_) => (StatusCode::BAD_REQUEST, self.to_string()).into_response(),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -39,19 +67,15 @@ mod tests {
             "invalid payload"
         );
     }
-}
 
-impl IntoResponse for ShookServerError {
-    fn into_response(self) -> axum::response::Response {
-        match self {
-            Self::Microsandbox(_) => {
-                (StatusCode::INTERNAL_SERVER_ERROR, self.to_string()).into_response()
-            }
-            Self::SerdeJson(_)
-            | Self::Validator(_)
-            | Self::MissingHeader(_)
-            | Self::RequestSignaturesMismatch
-            | Self::Parse(_) => (StatusCode::BAD_REQUEST, self.to_string()).into_response(),
-        }
+    #[test]
+    fn from_json_report_preserves_spans_and_bad_request() {
+        let report =
+            mischief_serde::json::from_str::<serde_json::Value>("webhook.json", "{\"action\": }")
+                .unwrap_err();
+        let err = ShookServerError::from_json_report(report);
+        assert!(!err.to_string().is_empty());
+        assert!(!err.code_spans().is_empty());
+        assert_eq!(err.into_response().status(), StatusCode::BAD_REQUEST);
     }
 }

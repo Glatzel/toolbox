@@ -1,0 +1,5 @@
+---
+source: crates/mischief-macros/src/lib.rs
+expression: expand_mischief(input).to_string()
+---
+:: mischief :: Report :: new (:: mischief :: MischiefError :: builder ("bad token") . help ("fix it") . code_spans ({ use :: mischief :: IIntoSnippets as _ ; (snippet) . into_snippets () }) . build ())

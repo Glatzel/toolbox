@@ -53,6 +53,7 @@ pub(crate) struct FieldRoles {
     pub(crate) from: Option<FromField>,
     pub(crate) description: Option<FieldMarker>,
     pub(crate) code: Option<FieldMarker>,
+    pub(crate) span: Option<FieldMarker>,
 }
 
 impl DiagnosisAttributes {
@@ -254,8 +255,21 @@ pub(crate) fn parse_field_roles(fields: &[&Field]) -> Result<FieldRoles> {
                         span: meta.path.span(),
                     });
                     Ok(())
+                } else if meta.path.is_ident("span") {
+                    if roles.span.is_some() {
+                        return Err(meta.error("duplicate `span` field marker"));
+                    }
+                    if meta.input.peek(Token![=]) || meta.input.peek(syn::token::Paren) {
+                        return Err(meta.error("`span` field marker does not accept a value"));
+                    }
+                    roles.span = Some(FieldMarker {
+                        index,
+                        span: meta.path.span(),
+                    });
+                    Ok(())
                 } else {
-                    Err(meta.error("expected one of: `source`, `from`, `description`, `code`"))
+                    Err(meta
+                        .error("expected one of: `source`, `from`, `description`, `code`, `span`"))
                 }
             })?;
         }

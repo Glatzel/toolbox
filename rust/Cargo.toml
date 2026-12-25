@@ -3,7 +3,7 @@ resolver = "3"
 members = ["./crates/*"]
 
 [workspace.package]
-version = "2026.12.0"
+version = "2026.12.1"
 edition = "2024"
 rust-version = "1.85"
 
@@ -11,6 +11,7 @@ rust-version = "1.85"
 arbor = { path = "./crates/arbor/", default-features = false }
 clerk = { path = "./crates/clerk/", default-features = false }
 generic-num = { path = "./crates/generic-num/" }
+gloss = { path = "./crates/gloss/", default-features = false }
 mischief = { path = "./crates/mischief/" }
 mischief-api = { path = "./crates/mischief-api/", default-features = false }
 mischief-core = { path = "./crates/mischief-core/", default-features = false }
@@ -37,8 +38,9 @@ proc-macro2 = "1.0.107"
 quote = "1.0.47"
 rayon = "1.12.0"
 rstest = "0.29.1"
-serde = "1.0.230"
-serialport = "4.10.1"
+serde = "1.0.229"
+serde_json = "1.0.154"
+serialport = "4.10.0"
 strum = { version = "0.28.0", features = ["derive"] }
 syn = "3.0.10"
 tempfile = "3.27.0"
@@ -47,12 +49,14 @@ textwrap = { version = "0.16.4", default-features = false }
 thiserror = { version = "2.0.24", default-features = false }
 tokio = { version = "1.55.0", default-features = false }
 tokio-util = "0.7.20"
-toml_edit = { version = "0.25.22", default-features = false, features = ["parse"] }
-tracing = "0.1.45"
-tracing-core = "0.1.37"
-tracing-subscriber = "0.3.24"
-trybuild = "1.0.128"
-uuid = "1.30.0"
+toml = "1.2.3"
+toml_edit = { version = "0.25.21", default-features = false, features = ["parse"] }
+tracing = "0.1.44"
+tracing-core = "0.1.36"
+tracing-subscriber = "0.3.23"
+trybuild = "1.0.126"
+unicode-width = "0.2.3"
+uuid = "1.29.3"
 
 [profile.dev.package]
 insta.opt-level = 3

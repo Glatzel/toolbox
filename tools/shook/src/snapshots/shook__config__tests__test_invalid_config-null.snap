@@ -1,9 +1,5 @@
 ---
 source: src/config.rs
-expression: err.description()
+expression: err.error().description()
 ---
-TOML parse error at line 1, column 1
-  |
-1 | 
-  | ^
 missing field `devop`

@@ -230,8 +230,8 @@ impl ZipStreamWriter {
         let mut need_zip64 = cd_offset >= u64::from(u32::MAX) || records.len() >= u16::MAX as usize;
 
         for rec in &records {
-            let need_rec_z64 = rec.size >= u64::from(u32::MAX)
-                || rec.local_header_offset >= u64::from(u32::MAX);
+            let need_rec_z64 =
+                rec.size >= u64::from(u32::MAX) || rec.local_header_offset >= u64::from(u32::MAX);
             if need_rec_z64 {
                 need_zip64 = true;
             }
@@ -396,7 +396,8 @@ fn write_tree(
             if !writer.write_dir_entry(&archive_path) {
                 return false;
             }
-        } else if entry.file_type().is_file() && !writer.write_file_entry(&archive_path, entry.path())
+        } else if entry.file_type().is_file()
+            && !writer.write_file_entry(&archive_path, entry.path())
         {
             return false;
         }
@@ -404,18 +405,25 @@ fn write_tree(
     true
 }
 
-fn make_zip_response(rx: mpsc::Receiver<Result<Bytes, std::io::Error>>, archive_name: &str) -> Response {
+fn make_zip_response(
+    rx: mpsc::Receiver<Result<Bytes, std::io::Error>>,
+    archive_name: &str,
+) -> Response {
     let stream = stream::unfold(rx, |mut rx| async move {
         rx.recv().await.map(|item| (item, rx))
     });
     let safe_ascii = archive_name
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || "-_.".contains(c) { c } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || "-_.".contains(c) {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect::<String>();
     let encoded_name = utf8_percent_encode(archive_name, RFC5987_ENCODE_SET).to_string();
-    let disp = format!(
-        "attachment; filename=\"{safe_ascii}\"; filename*=UTF-8''{encoded_name}"
-    );
+    let disp = format!("attachment; filename=\"{safe_ascii}\"; filename*=UTF-8''{encoded_name}");
 
     Response::builder()
         .status(StatusCode::OK)
@@ -514,12 +522,14 @@ mod tests {
             .await
             .unwrap();
 
-        // Check EOCD signature near the end (last 22 bytes when comment len == 0)
+        // Check EOCD signature near the end (last 22 bytes when comment len ==
+        // 0)
         assert!(bytes.len() >= 22);
         let eocd_pos = bytes.len() - 22;
         assert_eq!(&bytes[eocd_pos..eocd_pos + 4], &[0x50, 0x4b, 0x05, 0x06]);
         let entries_total = u16::from_le_bytes([bytes[eocd_pos + 10], bytes[eocd_pos + 11]]);
-        // sub/, sub/empty/, sub/测试.txt, hello.txt => 4 entries (.hidden excluded)
+        // sub/, sub/empty/, sub/测试.txt, hello.txt => 4 entries (.hidden
+        // excluded)
         assert_eq!(entries_total, 4);
 
         let raw_str = String::from_utf8_lossy(&bytes);

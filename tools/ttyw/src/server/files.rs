@@ -17,9 +17,8 @@ use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use walkdir::WalkDir;
 
-use crate::server::AppContext;
 use crate::server::auth::AuthMode;
-use crate::server::zip;
+use crate::server::{AppContext, zip};
 
 const STREAM_CHUNK_SIZE: usize = 64 * 1024;
 const MAX_SEARCH_RESULTS: usize = 500;
@@ -187,7 +186,8 @@ pub fn resolve_safe_path(root: &Path, raw_rel: &str) -> Result<PathBuf, StatusCo
         return Ok(resolved);
     }
 
-    // Target doesn't exist yet: verify deepest existing ancestor stays inside root.
+    // Target doesn't exist yet: verify deepest existing ancestor stays inside
+    // root.
     let mut ancestor = candidate.as_path();
     while let Some(parent) = ancestor.parent() {
         if parent.exists() {
@@ -276,7 +276,10 @@ pub async fn files_path_handler(
     handle_files(state, &path, req, false).await
 }
 
-pub async fn api_files_root_handler(State(state): State<Arc<AppContext>>, req: Request) -> Response {
+pub async fn api_files_root_handler(
+    State(state): State<Arc<AppContext>>,
+    req: Request,
+) -> Response {
     handle_files(state, "", req, true).await
 }
 
@@ -319,8 +322,7 @@ async fn handle_files(
 
     if !state.auth.is_authenticated(&headers) {
         #[cfg(not(debug_assertions))]
-        if !is_api && method == Method::GET && wants_html(&headers) && !query.contains_key("raw")
-        {
+        if !is_api && method == Method::GET && wants_html(&headers) && !query.contains_key("raw") {
             return crate::server::frontend::serve_spa_index();
         }
         return unauthorized_response(&state);
@@ -334,11 +336,21 @@ async fn handle_files(
     let prefix = if is_api { "/api/files" } else { "/files" };
     let rel_clean = clean_rel_string(raw_rel);
 
-    // Write guard for mutating methods (POST ?zip is read-only archive download)
+    // Write guard for mutating methods (POST ?zip is read-only archive
+    // download)
     let is_post_zip = method == Method::POST && query.contains_key("zip");
     let is_mutating = matches!(
         method.as_str(),
-        "PUT" | "PATCH" | "POST" | "DELETE" | "MKCOL" | "MOVE" | "COPY" | "PROPPATCH" | "LOCK" | "UNLOCK"
+        "PUT"
+            | "PATCH"
+            | "POST"
+            | "DELETE"
+            | "MKCOL"
+            | "MOVE"
+            | "COPY"
+            | "PROPPATCH"
+            | "LOCK"
+            | "UNLOCK"
     ) && !is_post_zip;
 
     if is_mutating && state.files.readonly {
@@ -351,7 +363,16 @@ async fn handle_files(
 
     match method.as_str() {
         "GET" | "HEAD" => {
-            handle_get_or_head(&state, &target, &rel_clean, &headers, &query, method == Method::HEAD, is_api).await
+            handle_get_or_head(
+                &state,
+                &target,
+                &rel_clean,
+                &headers,
+                &query,
+                method == Method::HEAD,
+                is_api,
+            )
+            .await
         }
         "PUT" => handle_put(&target, req).await,
         "PATCH" => handle_patch(&target, &headers, req).await,
@@ -370,9 +391,7 @@ async fn handle_files(
 }
 
 fn system_time_to_ms(t: SystemTime) -> u64 {
-    t.duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
+    t.duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64
 }
 
 fn guess_mime_string(path: &Path, is_dir: bool) -> String {
@@ -388,7 +407,12 @@ fn guess_mime_string(path: &Path, is_dir: bool) -> String {
     }
 }
 
-fn build_file_entry(root: &Path, path: &Path, meta: &std::fs::Metadata, sym_meta: Option<&std::fs::Metadata>) -> FileEntry {
+fn build_file_entry(
+    root: &Path,
+    path: &Path,
+    meta: &std::fs::Metadata,
+    sym_meta: Option<&std::fs::Metadata>,
+) -> FileEntry {
     let name = path
         .file_name()
         .map(|s| s.to_string_lossy().into_owned())
@@ -461,7 +485,14 @@ async fn handle_get_or_head(
             {
                 return crate::server::frontend::serve_spa_index();
             }
-            return handle_search(state, target, rel_clean, search_q, query.contains_key("simple")).await;
+            return handle_search(
+                state,
+                target,
+                rel_clean,
+                search_q,
+                query.contains_key("simple"),
+            )
+            .await;
         }
 
         #[cfg(not(debug_assertions))]
@@ -726,7 +757,12 @@ async fn serve_file(
     let total_size = meta.len();
     let modified = meta.modified().unwrap_or(UNIX_EPOCH);
     let dur = modified.duration_since(UNIX_EPOCH).unwrap_or_default();
-    let etag = format!("\"{}-{}-{}\"", total_size, dur.as_secs(), dur.subsec_nanos());
+    let etag = format!(
+        "\"{}-{}-{}\"",
+        total_size,
+        dur.as_secs(),
+        dur.subsec_nanos()
+    );
     let last_modified = httpdate::fmt_http_date(modified);
 
     if let Some(inm) = headers
@@ -747,7 +783,11 @@ async fn serve_file(
             .get(header::IF_MODIFIED_SINCE)
             .and_then(|v| v.to_str().ok())
         && let Ok(ims_time) = httpdate::parse_http_date(ims)
-        && dur.as_secs() <= ims_time.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()
+        && dur.as_secs()
+            <= ims_time
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs()
     {
         return Response::builder()
             .status(StatusCode::NOT_MODIFIED)
@@ -757,24 +797,23 @@ async fn serve_file(
             .unwrap_or_else(|_| StatusCode::NOT_MODIFIED.into_response());
     }
 
-    let (status, start, end) = if let Some(range_hdr) =
-        headers.get(header::RANGE).and_then(|v| v.to_str().ok())
-    {
-        match parse_byte_range(range_hdr, total_size) {
-            Ok((s, e)) => (StatusCode::PARTIAL_CONTENT, s, e),
-            Err(()) => {
-                return Response::builder()
-                    .status(StatusCode::RANGE_NOT_SATISFIABLE)
-                    .header(header::CONTENT_RANGE, format!("bytes */{total_size}"))
-                    .body(Body::empty())
-                    .unwrap_or_else(|_| StatusCode::RANGE_NOT_SATISFIABLE.into_response());
+    let (status, start, end) =
+        if let Some(range_hdr) = headers.get(header::RANGE).and_then(|v| v.to_str().ok()) {
+            match parse_byte_range(range_hdr, total_size) {
+                Ok((s, e)) => (StatusCode::PARTIAL_CONTENT, s, e),
+                Err(()) => {
+                    return Response::builder()
+                        .status(StatusCode::RANGE_NOT_SATISFIABLE)
+                        .header(header::CONTENT_RANGE, format!("bytes */{total_size}"))
+                        .body(Body::empty())
+                        .unwrap_or_else(|_| StatusCode::RANGE_NOT_SATISFIABLE.into_response());
+                }
             }
-        }
-    } else if total_size == 0 {
-        (StatusCode::OK, 0, 0)
-    } else {
-        (StatusCode::OK, 0, total_size - 1)
-    };
+        } else if total_size == 0 {
+            (StatusCode::OK, 0, 0)
+        } else {
+            (StatusCode::OK, 0, total_size - 1)
+        };
 
     let content_length = if total_size == 0 { 0 } else { end - start + 1 };
     let content_type = guess_mime_string(target, false);
@@ -799,7 +838,13 @@ async fn serve_file(
     {
         let safe_ascii: String = fname
             .chars()
-            .map(|c| if c.is_ascii_alphanumeric() || "-_.".contains(c) { c } else { '_' })
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || "-_.".contains(c) {
+                    c
+                } else {
+                    '_'
+                }
+            })
             .collect();
         let encoded = utf8_percent_encode(fname, HREF_ENCODE_SET).to_string();
         builder = builder.header(
@@ -889,10 +934,7 @@ enum PatchMode {
 }
 
 fn parse_patch_mode(headers: &HeaderMap) -> Result<PatchMode, StatusCode> {
-    if let Some(val) = headers
-        .get("X-Update-Range")
-        .and_then(|v| v.to_str().ok())
-    {
+    if let Some(val) = headers.get("X-Update-Range").and_then(|v| v.to_str().ok()) {
         let trimmed = val.trim();
         if trimmed.eq_ignore_ascii_case("append") {
             return Ok(PatchMode::Append);
@@ -1064,7 +1106,11 @@ async fn handle_post(
                     deleted += 1;
                 }
             }
-            (StatusCode::OK, Json(serde_json::json!({ "deleted": deleted }))).into_response()
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "deleted": deleted })),
+            )
+                .into_response()
         }
         _ => StatusCode::BAD_REQUEST.into_response(),
     }
@@ -1213,7 +1259,12 @@ fn propfind_response_xml(href: &str, name: &str, meta: &std::fs::Metadata) -> St
     let modified = meta.modified().unwrap_or(UNIX_EPOCH);
     let dur = modified.duration_since(UNIX_EPOCH).unwrap_or_default();
     let last_mod = httpdate::fmt_http_date(modified);
-    let etag = format!("\"{}-{}-{}\"", meta.len(), dur.as_secs(), dur.subsec_nanos());
+    let etag = format!(
+        "\"{}-{}-{}\"",
+        meta.len(),
+        dur.as_secs(),
+        dur.subsec_nanos()
+    );
     let resource_type = if is_dir {
         "<D:resourcetype><D:collection/></D:resourcetype>"
     } else {
@@ -1356,7 +1407,10 @@ async fn handle_mkcol(target: &Path) -> Response {
 }
 
 fn extract_destination_rel(dest_hdr: &str) -> Result<String, StatusCode> {
-    let path_part = if let Some(rest) = dest_hdr.strip_prefix("http://").or_else(|| dest_hdr.strip_prefix("https://")) {
+    let path_part = if let Some(rest) = dest_hdr
+        .strip_prefix("http://")
+        .or_else(|| dest_hdr.strip_prefix("https://"))
+    {
         match rest.find('/') {
             Some(idx) => &rest[idx..],
             None => "/",
@@ -1456,9 +1510,7 @@ mod tests {
     }
 
     impl Drop for TestEnv {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.root);
-        }
+        fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.root); }
     }
 
     async fn spawn_test_server(
@@ -1530,10 +1582,7 @@ mod tests {
         let parsed: axum::http::Uri = url.parse().unwrap();
         let host = parsed.host().unwrap();
         let port = parsed.port_u16().unwrap();
-        let path_and_q = parsed
-            .path_and_query()
-            .map(|pq| pq.as_str())
-            .unwrap_or("/");
+        let path_and_q = parsed.path_and_query().map(|pq| pq.as_str()).unwrap_or("/");
 
         let mut stream = tokio::net::TcpStream::connect((host, port)).await.unwrap();
         let mut req_raw = format!(
@@ -1560,7 +1609,12 @@ mod tests {
         let hdr_str = std::str::from_utf8(&resp_buf[..hdr_end]).unwrap();
         let mut lines = hdr_str.split("\r\n");
         let status_line = lines.next().unwrap();
-        let status_code: u16 = status_line.split_whitespace().nth(1).unwrap().parse().unwrap();
+        let status_code: u16 = status_line
+            .split_whitespace()
+            .nth(1)
+            .unwrap()
+            .parse()
+            .unwrap();
         let status = StatusCode::from_u16(status_code).unwrap();
 
         let mut res_headers = HeaderMap::new();
@@ -1761,15 +1815,23 @@ mod tests {
         assert!(hdrs.get("DAV").is_some());
 
         let mkcol = HttpMethod::from_bytes(b"MKCOL").unwrap();
-        let (st, _, _) = http_req(mkcol, &format!("{}/files/davdir", env.base_url), &[], vec![])
-            .await;
+        let (st, _, _) = http_req(
+            mkcol,
+            &format!("{}/files/davdir", env.base_url),
+            &[],
+            vec![],
+        )
+        .await;
         assert_eq!(st, StatusCode::CREATED);
 
         let copy = HttpMethod::from_bytes(b"COPY").unwrap();
         let (st, _, _) = http_req(
             copy,
             &format!("{}/files/doc.txt", env.base_url),
-            &[("Destination", &format!("{}/files/davdir/doc2.txt", env.base_url))],
+            &[(
+                "Destination",
+                &format!("{}/files/davdir/doc2.txt", env.base_url),
+            )],
             vec![],
         )
         .await;
@@ -1869,7 +1931,8 @@ mod tests {
         assert_eq!(st, StatusCode::NOT_FOUND);
 
         // Auth enforces 401 and allows Bearer
-        let auth_env = spawn_test_server(false, false, Some("token:secret123".into()), vec![]).await;
+        let auth_env =
+            spawn_test_server(false, false, Some("token:secret123".into()), vec![]).await;
         let (st, hdrs, _) = http_req(
             HttpMethod::GET,
             &format!("{}/api/files", auth_env.base_url),

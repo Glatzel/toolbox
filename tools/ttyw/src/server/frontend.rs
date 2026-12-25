@@ -25,9 +25,8 @@ fn extract_query_param<'a>(query: &'a str, key: &str) -> Option<&'a str> {
 pub fn serve_spa_index() -> Response {
     match FrontEnd::get("index.html") {
         Some(content) => {
-            let mut res =
-                Html(String::from_utf8(content.data.into_owned()).unwrap_or_default())
-                    .into_response();
+            let mut res = Html(String::from_utf8(content.data.into_owned()).unwrap_or_default())
+                .into_response();
             res.headers_mut()
                 .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
             res

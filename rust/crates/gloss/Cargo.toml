@@ -1,0 +1,19 @@
+[package]
+name = "gloss"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[features]
+default = []
+color = ["dep:owo-colors"]
+std = []
+unicode-width = ["dep:unicode-width"]
+
+[dependencies]
+owo-colors = { workspace = true, optional = true }
+unicode-width = { workspace = true, optional = true }
+
+[dev-dependencies]
+insta.workspace = true
+rstest.workspace = true

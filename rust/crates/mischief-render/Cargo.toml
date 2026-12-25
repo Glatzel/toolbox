@@ -8,11 +8,11 @@ rust-version.workspace = true
 default = ["arbor-default"]
 arbor-default = ["arbor/default", "textwrap"]
 backtrace = ["dep:backtrace", "dep:terminal_size"]
-color = []
+color = ["gloss/color"]
 hyperlink = []
 pretty = []
 textwrap = ["dep:terminal_size", "arbor/textwrap"]
-textwrap-full = ["arbor/textwrap-full", "textwrap"]
+textwrap-full = ["arbor/textwrap-full", "gloss/unicode-width", "textwrap"]
 textwrap-hyphenation = [
   "arbor/textwrap-hyphenation",
   "pretty",
@@ -26,6 +26,7 @@ textwrap-unicode-linebreak = [
 ]
 textwrap-unicode-width = [
   "arbor/textwrap-unicode-width",
+  "gloss/unicode-width",
   "pretty",
   "textwrap",
 ]
@@ -33,6 +34,7 @@ textwrap-unicode-width = [
 [dependencies]
 arbor.workspace = true
 backtrace = { workspace = true, optional = true }
+gloss = { workspace = true, default-features = false }
 mischief-core = { workspace = true, features = ["std"] }
 owo-colors.workspace = true
 terminal_size = { workspace = true, optional = true }

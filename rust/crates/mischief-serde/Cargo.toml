@@ -1,0 +1,24 @@
+[package]
+name = "mischief-serde"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[features]
+default = ["json", "toml"]
+json = ["dep:serde_json"]
+toml = ["dep:toml"]
+toml-edit = ["dep:toml_edit"]
+
+[dependencies]
+gloss = { workspace = true }
+mischief = { workspace = true, default-features = false, features = ["std"] }
+serde = { workspace = true }
+serde_json = { workspace = true, optional = true }
+toml = { workspace = true, optional = true }
+toml_edit = { workspace = true, optional = true }
+
+[dev-dependencies]
+insta.workspace = true
+serde = { workspace = true, features = ["derive"] }
+tempfile.workspace = true

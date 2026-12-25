@@ -12,7 +12,7 @@ use super::shared::{
     diagnosis_source_builder, error_source_expression, foreign_error_source_expression,
     foreign_source_builder, generate_display_body_impl, generate_display_impl, generate_error_impl,
     generate_from_impl, generate_idiagnosis_impl, generate_into_report_impl, is_infallible,
-    is_option,
+    is_option, span_builder_step, span_field_expression,
 };
 use crate::facade_path;
 
@@ -28,6 +28,7 @@ pub(crate) fn derive_struct_idiagnosis(
     }
     let description_field = roles.description;
     let code_field = roles.code;
+    let span_field = roles.span;
     if let Some(field) = description_field {
         if is_option(&field_refs[field.index].ty) {
             return Err(syn::Error::new(
@@ -87,6 +88,10 @@ pub(crate) fn derive_struct_idiagnosis(
         .severity
         .as_ref()
         .map_or_else(|| quote! { None }, |severity| quote! { Some(#severity) });
+    let code_spans = span_field.map(|field| {
+        let field = field_access(&field_refs, field.index);
+        span_field_expression(facade, quote! { &#field })
+    });
     let source = match roles.source {
         Some(source) if source.kind == SourceKind::Foreign => quote! { None },
         Some(source) => {
@@ -141,6 +146,7 @@ pub(crate) fn derive_struct_idiagnosis(
             severity,
             help,
             url,
+            code_spans,
         },
     );
     if config.display {
@@ -223,6 +229,13 @@ pub(crate) fn derive_struct_idiagnosis(
                 code_builder_step(&field_refs[field.index].ty, quote! { #access })
             },
         );
+        let span_step = span_field.map_or_else(
+            || quote! {},
+            |field| {
+                let access = field_access(&field_refs, field.index);
+                span_builder_step(facade, quote! { #access })
+            },
+        );
         let alloc_import = if needs_alloc {
             quote! { extern crate alloc; }
         } else {
@@ -246,6 +259,7 @@ pub(crate) fn derive_struct_idiagnosis(
                     #static_help
                     #static_url;
                 #code_step
+                #span_step
                 match self {
                     #source_pattern => {
                         #facade::Report::new((#builder_expression).build())
@@ -261,6 +275,7 @@ pub(crate) fn derive_struct_idiagnosis(
                     #static_help
                     #static_url;
                 #code_step
+                #span_step
                 #facade::Report::new(builder.build())
             }}
         }
@@ -388,6 +403,12 @@ fn derive_transparent_struct(
             "`transparent` cannot be combined with a `code` field marker",
         ));
     }
+    if let Some(span) = roles.span {
+        return Err(syn::Error::new(
+            span.span,
+            "`transparent` cannot be combined with a `span` field marker",
+        ));
+    }
     if transparent == Transparent::Diagnosis && config.has_metadata() {
         return Err(syn::Error::new_spanned(
             &input.ident,
@@ -452,6 +473,12 @@ fn derive_transparent_struct(
                     #inner.url()
                 }
             },
+            code_spans: Some(quote! {
+                {
+                    use #facade::IDiagnosis as _;
+                    #inner.code_spans()
+                }
+            }),
         },
         Transparent::Foreign => {
             let description_literal = foreign_description.as_ref().map_or_else(
@@ -469,6 +496,7 @@ fn derive_transparent_struct(
                     .map_or_else(|| quote! { None }, |severity| quote! { Some(#severity) }),
                 help: option_literal(config.help.clone()),
                 url: option_literal(config.url.clone()),
+                code_spans: None,
             }
         }
     };

@@ -208,6 +208,8 @@ extern crate self as mischief;
 pub use mischief_api::*;
 pub use mischief_macros::{bail, ensure};
 
+#[cfg(feature = "std")]
+pub use crate::report::{IntoSpannedMischief, IntoSpannedWith};
 pub use crate::report::{IntoMischief, Report, Result, WrapErr};
 pub(crate) mod report;
 #[cfg(feature = "macros")]

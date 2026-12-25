@@ -12,6 +12,12 @@ pub use error::{
     IAsDiagnosis, IErrorSource, IForeignErrorSource, IIntoDiagnosis, MischiefError,
     MischiefErrorBuilder,
 };
+#[cfg(feature = "alloc")]
+pub use gloss::{Annotation, AnnotationKind, Snippet, SourceSpan, SourceText};
+#[cfg(feature = "std")]
+pub use protocol::{ISpanError, ISpanPlugin};
+#[cfg(feature = "alloc")]
+pub use protocol::{IAsSnippets, IIntoSnippets};
 
 mod protocol;
 pub use protocol::{DescriptionDisplay, IDiagnosis, Severity};

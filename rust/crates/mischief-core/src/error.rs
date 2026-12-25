@@ -38,9 +38,9 @@ pub struct MischiefErrorBuilder {
     help: Option<Cow<'static, str>>,
     #[cfg(feature = "std")]
     url: Option<Cow<'static, str>>,
+    #[cfg(feature = "std")]
+    code_spans: alloc::vec::Vec<gloss::Snippet>,
 }
-
-/// Conversion into a diagnosis suitable for a diagnostic source.
 ///
 /// Implementations exist for [`MischiefError`] and owned foreign errors.
 pub trait IIntoDiagnosis {
@@ -140,6 +140,8 @@ impl MischiefError {
                 help: help.map(|value| Cow::Owned(value.to_string())),
                 #[cfg(feature = "std")]
                 url: url.map(|value| Cow::Owned(value.to_string())),
+                #[cfg(feature = "std")]
+                code_spans: alloc::vec::Vec::new(),
             }),
         }
     }
@@ -157,6 +159,8 @@ impl MischiefError {
             help: None,
             #[cfg(feature = "std")]
             url: None,
+            #[cfg(feature = "std")]
+            code_spans: alloc::vec::Vec::new(),
         }
     }
 
@@ -177,6 +181,10 @@ impl MischiefError {
             }
             if let Some(url) = diagnosis.url() {
                 builder = builder.url(url.to_string());
+            }
+            let spans = diagnosis.code_spans();
+            if !spans.is_empty() {
+                builder = builder.code_spans(spans.iter().cloned());
             }
         }
         if let Some(source) = diagnosis.source() {
@@ -206,6 +214,44 @@ impl MischiefError {
         Self {
             root: ErrorNode::from_owned_error(error),
         }
+    }
+
+    /// Creates a diagnosis root that retains a foreign error for
+    /// downcasting while overriding the root description text.
+    pub fn from_error_with_description<E>(
+        error: E,
+        description: impl Into<Cow<'static, str>>,
+    ) -> Self
+    where
+        E: Error + Send + Sync + 'static,
+    {
+        Self {
+            root: ErrorNode::from_owned_error_with_description(error, description.into()),
+        }
+    }
+
+    /// Attaches a source code snippet to this diagnosis.
+    ///
+    /// Without the `std` feature, this is a no-op to reduce memory usage.
+    #[cfg_attr(not(feature = "std"), allow(unused_mut))]
+    pub fn with_code_span(mut self, snippet: gloss::Snippet) -> Self {
+        #[cfg(feature = "std")]
+        self.root.push_code_span(snippet);
+        #[cfg(not(feature = "std"))]
+        let _ = snippet;
+        self
+    }
+
+    /// Attaches multiple source code snippets to this diagnosis.
+    ///
+    /// Without the `std` feature, this is a no-op to reduce memory usage.
+    #[cfg_attr(not(feature = "std"), allow(unused_mut))]
+    pub fn with_code_spans(mut self, snippets: impl IntoIterator<Item = gloss::Snippet>) -> Self {
+        #[cfg(feature = "std")]
+        self.root.extend_code_spans(snippets);
+        #[cfg(not(feature = "std"))]
+        let _ = snippets;
+        self
     }
 
     /// Returns the first foreign source in this diagnostic chain that can be
@@ -325,6 +371,40 @@ impl MischiefErrorBuilder {
         self
     }
 
+    /// Attaches a source code snippet to the resulting diagnosis.
+    ///
+    /// Without the `std` feature, this is a no-op to reduce memory usage.
+    pub fn code_span(self, snippet: gloss::Snippet) -> Self {
+        #[cfg(feature = "std")]
+        {
+            let mut this = self;
+            this.code_spans.push(snippet);
+            this
+        }
+        #[cfg(not(feature = "std"))]
+        {
+            let _ = snippet;
+            self
+        }
+    }
+
+    /// Attaches multiple source code snippets to the resulting diagnosis.
+    ///
+    /// Without the `std` feature, this is a no-op to reduce memory usage.
+    pub fn code_spans(self, snippets: impl IntoIterator<Item = gloss::Snippet>) -> Self {
+        #[cfg(feature = "std")]
+        {
+            let mut this = self;
+            this.code_spans.extend(snippets);
+            this
+        }
+        #[cfg(not(feature = "std"))]
+        {
+            let _ = snippets;
+            self
+        }
+    }
+
     /// Finishes constructing the diagnosis.
     pub fn build(self) -> MischiefError {
         MischiefError {
@@ -339,6 +419,8 @@ impl MischiefErrorBuilder {
                 help: self.help,
                 #[cfg(feature = "std")]
                 url: self.url,
+                #[cfg(feature = "std")]
+                code_spans: self.code_spans,
             }),
         }
     }
@@ -362,6 +444,8 @@ impl IDiagnosis for MischiefError {
     fn help(&self) -> Option<&str> { self.root.help() }
 
     fn url(&self) -> Option<&str> { self.root.url() }
+
+    fn code_spans(&self) -> &[gloss::Snippet] { self.root.code_spans() }
 }
 
 #[derive(Debug)]
@@ -382,6 +466,8 @@ struct DiagnosisNode {
     help: Option<Cow<'static, str>>,
     #[cfg(feature = "std")]
     url: Option<Cow<'static, str>>,
+    #[cfg(feature = "std")]
+    code_spans: alloc::vec::Vec<gloss::Snippet>,
 }
 
 #[derive(Debug)]
@@ -389,6 +475,8 @@ struct ForeignErrorNode {
     error: Option<Box<dyn Error + Send + Sync>>,
     description: Cow<'static, str>,
     source: Option<Box<ErrorNode>>,
+    #[cfg(feature = "std")]
+    code_spans: alloc::vec::Vec<gloss::Snippet>,
 }
 
 impl ErrorNode {
@@ -396,15 +484,24 @@ impl ErrorNode {
     where
         E: Error + Send + Sync + 'static,
     {
+        let description = Cow::Owned(error.to_string());
+        Self::from_owned_error_with_description(error, description)
+    }
+
+    fn from_owned_error_with_description<E>(error: E, description: Cow<'static, str>) -> Self
+    where
+        E: Error + Send + Sync + 'static,
+    {
         let source = error
             .source()
             .map(|source| Box::new(Self::from_borrowed_error(source)));
-        let description = Cow::Owned(error.to_string());
 
         Self::Foreign(Box::new(ForeignErrorNode {
             error: Some(Box::new(error)),
             description,
             source,
+            #[cfg(feature = "std")]
+            code_spans: alloc::vec::Vec::new(),
         }))
     }
 
@@ -415,7 +512,25 @@ impl ErrorNode {
             source: error
                 .source()
                 .map(|source| Box::new(Self::from_borrowed_error(source))),
+            #[cfg(feature = "std")]
+            code_spans: alloc::vec::Vec::new(),
         }))
+    }
+
+    #[cfg(feature = "std")]
+    fn push_code_span(&mut self, snippet: gloss::Snippet) {
+        match self {
+            Self::Diagnosis(error) => error.code_spans.push(snippet),
+            Self::Foreign(error) => error.code_spans.push(snippet),
+        }
+    }
+
+    #[cfg(feature = "std")]
+    fn extend_code_spans(&mut self, snippets: impl IntoIterator<Item = gloss::Snippet>) {
+        match self {
+            Self::Diagnosis(error) => error.code_spans.extend(snippets),
+            Self::Foreign(error) => error.code_spans.extend(snippets),
+        }
     }
 
     fn source(&self) -> Option<&ErrorNode> {
@@ -523,6 +638,18 @@ impl IDiagnosis for ErrorNode {
         }
         #[cfg(not(feature = "std"))]
         None
+    }
+
+    fn code_spans(&self) -> &[gloss::Snippet] {
+        #[cfg(feature = "std")]
+        {
+            match self {
+                Self::Diagnosis(error) => error.code_spans.as_slice(),
+                Self::Foreign(error) => error.code_spans.as_slice(),
+            }
+        }
+        #[cfg(not(feature = "std"))]
+        &[]
     }
 }
 

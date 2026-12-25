@@ -613,6 +613,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
 
 [[package]]
+name = "gloss"
+version = "2026.12.0"
+dependencies = [
+ "owo-colors",
+]
+
+[[package]]
 name = "hashbrown"
 version = "0.17.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1000,6 +1007,9 @@ dependencies = [
 [[package]]
 name = "mischief-core"
 version = "2026.12.0"
+dependencies = [
+ "gloss",
+]
 
 [[package]]
 name = "mischief-macros"
@@ -1018,9 +1028,20 @@ version = "2026.12.0"
 dependencies = [
  "arbor",
  "backtrace",
+ "gloss",
  "mischief-core",
  "owo-colors",
  "terminal_size",
+]
+
+[[package]]
+name = "mischief-serde"
+version = "2026.12.0"
+dependencies = [
+ "gloss",
+ "mischief",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1887,6 +1908,7 @@ dependencies = [
  "if-addrs",
  "mime_guess",
  "mischief",
+ "mischief-serde",
  "portable-pty",
  "qrcode",
  "rand 0.10.4",

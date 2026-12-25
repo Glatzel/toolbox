@@ -10,6 +10,7 @@ pub(crate) struct DiagnosisMethods {
     pub(crate) severity: TokenStream2,
     pub(crate) help: TokenStream2,
     pub(crate) url: TokenStream2,
+    pub(crate) code_spans: Option<TokenStream2>,
 }
 
 pub(crate) fn generate_idiagnosis_impl(
@@ -35,6 +36,13 @@ pub(crate) fn generate_idiagnosis_impl(
     let severity = methods.severity;
     let help = methods.help;
     let url = methods.url;
+    let code_spans = methods.code_spans.map(|body| {
+        quote! {
+            fn code_spans(&self) -> &[#facade::Snippet] {
+                #body
+            }
+        }
+    });
     quote! {
         impl #impl_generics #facade::IDiagnosis for #name #type_generics #where_clause {
             fn description(&self) -> &str {
@@ -62,6 +70,8 @@ pub(crate) fn generate_idiagnosis_impl(
             fn url(&self) -> Option<&str> {
                 #url
             }
+
+            #code_spans
         }
     }
 }
@@ -202,6 +212,16 @@ pub(crate) fn code_builder_step(field_type: &Type, value: TokenStream2) -> Token
         quote! {
             let builder = builder.code_str(::core::convert::AsRef::<str>::as_ref(&#value));
         }
+    }
+}
+
+pub(crate) fn span_field_expression(facade: &TokenStream2, value: TokenStream2) -> TokenStream2 {
+    quote! { #facade::IAsSnippets::as_snippets(#value) }
+}
+
+pub(crate) fn span_builder_step(facade: &TokenStream2, value: TokenStream2) -> TokenStream2 {
+    quote! {
+        let builder = builder.code_spans(#facade::IAsSnippets::as_snippets(&#value).iter().cloned());
     }
 }
 

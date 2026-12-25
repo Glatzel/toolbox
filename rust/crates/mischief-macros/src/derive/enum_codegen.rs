@@ -18,6 +18,7 @@ use super::shared::{
     diagnosis_source_builder, error_source_expression, foreign_error_source_expression,
     foreign_source_builder, generate_display_body_impl, generate_error_impl, generate_from_impl,
     generate_idiagnosis_impl, generate_into_report_impl, is_infallible, is_option,
+    span_builder_step, span_field_expression,
 };
 use crate::facade_path;
 
@@ -37,6 +38,7 @@ struct EnumArm {
     severity: TokenStream2,
     help: TokenStream2,
     url: TokenStream2,
+    code_spans: Option<TokenStream2>,
 }
 
 pub(crate) fn derive_enum_idiagnosis(
@@ -137,6 +139,12 @@ pub(crate) fn derive_enum_idiagnosis(
                     "`transparent` cannot be combined with a `code` field marker",
                 ));
             }
+            if let Some(span) = roles.span {
+                return Err(syn::Error::new(
+                    span.span,
+                    "`transparent` cannot be combined with a `span` field marker",
+                ));
+            }
 
             let binding = &bindings[0].binding;
             let methods = match transparent {
@@ -183,6 +191,12 @@ pub(crate) fn derive_enum_idiagnosis(
                             #binding.url()
                         }
                     },
+                    code_spans: Some(quote! {
+                        {
+                            use #facade::IDiagnosis as _;
+                            #binding.code_spans()
+                        }
+                    }),
                 },
                 Transparent::Foreign => {
                     let description = default_description.as_ref().map_or_else(
@@ -202,6 +216,7 @@ pub(crate) fn derive_enum_idiagnosis(
                             .map_or_else(|| quote! { None }, |severity| quote! { Some(#severity) }),
                         help: option_literal(defaults.help.clone()),
                         url: option_literal(defaults.url.clone()),
+                        code_spans: None,
                     }
                 }
             };
@@ -234,6 +249,7 @@ pub(crate) fn derive_enum_idiagnosis(
                 severity: methods.severity,
                 help: methods.help,
                 url: methods.url,
+                code_spans: methods.code_spans,
             });
             continue;
         }
@@ -267,6 +283,12 @@ pub(crate) fn derive_enum_idiagnosis(
                 return Err(syn::Error::new(
                     code.span,
                     "`forward` cannot be combined with a `code` field marker",
+                ));
+            }
+            if let Some(span) = roles.span {
+                return Err(syn::Error::new(
+                    span.span,
+                    "`forward` cannot be combined with a `span` field marker",
                 ));
             }
             let binding = &bindings[0].binding;
@@ -319,6 +341,12 @@ pub(crate) fn derive_enum_idiagnosis(
                         #binding.url()
                     }
                 },
+                code_spans: Some(quote! {
+                    {
+                        use #facade::IDiagnosis as _;
+                        #binding.code_spans()
+                    }
+                }),
             });
             continue;
         }
@@ -430,6 +458,10 @@ pub(crate) fn derive_enum_idiagnosis(
         );
         let help = option_literal(config.help.as_ref().or(defaults.help.as_ref()).cloned());
         let url = option_literal(config.url.as_ref().or(defaults.url.as_ref()).cloned());
+        let code_spans = roles.span.map(|span| {
+            let binding = &bindings[span.index].binding;
+            span_field_expression(facade, quote! { #binding })
+        });
         let severity = config
             .severity
             .as_ref()
@@ -488,6 +520,13 @@ pub(crate) fn derive_enum_idiagnosis(
                     code_builder_step(&field.ty, quote! { #binding })
                 },
             );
+            let span_step = roles.span.map_or_else(
+                || quote! {},
+                |span| {
+                    let binding = &bindings[span.index].binding;
+                    span_builder_step(facade, quote! { #binding })
+                },
+            );
 
             roles.source.map_or_else(
                 || {
@@ -498,6 +537,7 @@ pub(crate) fn derive_enum_idiagnosis(
                             #static_help
                             #static_url;
                         #code_step
+                        #span_step
                         #facade::Report::new(builder.build())
                     }}
                 },
@@ -519,6 +559,7 @@ pub(crate) fn derive_enum_idiagnosis(
                             #static_help
                             #static_url;
                         #code_step
+                        #span_step
                         #facade::Report::new((#builder_expression).build())
                     }}
                 },
@@ -537,6 +578,7 @@ pub(crate) fn derive_enum_idiagnosis(
             severity,
             help,
             url,
+            code_spans,
         });
     }
 
@@ -581,6 +623,18 @@ pub(crate) fn derive_enum_idiagnosis(
     let severity_arms = method_arms(&arms, |arm| &arm.severity);
     let help_arms = method_arms(&arms, |arm| &arm.help);
     let url_arms = method_arms(&arms, |arm| &arm.url);
+    let has_code_spans = arms.iter().any(|arm| arm.code_spans.is_some());
+    let code_spans_arms: Vec<_> = arms
+        .iter()
+        .map(|arm| {
+            let pattern = &arm.pattern;
+            let expression = arm
+                .code_spans
+                .as_ref()
+                .map_or_else(|| quote! { &[] }, |expr| quote! { #expr });
+            quote! { #pattern => #expression }
+        })
+        .collect();
 
     let mut expanded = generate_idiagnosis_impl(
         input,
@@ -624,6 +678,15 @@ pub(crate) fn derive_enum_idiagnosis(
                 match self {
                     #(#url_arms),*
                 }
+            },
+            code_spans: if has_code_spans {
+                Some(quote! {
+                    match self {
+                        #(#code_spans_arms),*
+                    }
+                })
+            } else {
+                None
             },
         },
     );

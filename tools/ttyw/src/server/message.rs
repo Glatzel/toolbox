@@ -21,7 +21,9 @@ pub enum ReceiveMsg {
 }
 
 impl ReceiveMsg {
-    pub fn parse(msg: &str) -> serde_json::Result<Self> { serde_json::from_str(msg) }
+    pub fn parse(msg: &str) -> mischief::Result<Self> {
+        mischief_serde::json::from_str("ws-message.json", msg.to_string())
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -113,5 +115,14 @@ mod tests {
         assert!(ReceiveMsg::parse(r#"{"kind":"unknown"}"#).is_err());
         assert!(ReceiveMsg::parse(r#"{"cols":80,"rows":24}"#).is_err());
         assert!(ReceiveMsg::parse(r#"{"kind":null,"cols":80,"rows":24}"#).is_err());
+    }
+
+    #[test]
+    fn parse_malformed_json_attaches_code_span() {
+        use mischief::IDiagnosis as _;
+
+        let err = ReceiveMsg::parse(r#"{"kind":"resize", bad}"#).unwrap_err();
+        assert!(!err.code_spans().is_empty());
+        assert!(err.downcast_ref::<serde_json::Error>().is_some());
     }
 }

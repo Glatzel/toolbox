@@ -77,9 +77,9 @@ pub trait IDiagnosis {
     /// to the diagnosis.
     fn url(&self) -> Option<&str>;
 
-    // Optional future extensions for source code snippets or labels:
-    // fn source_code<'a>(&'a self) -> Option<&'a str>;
-    // fn labels<'a>(&'a self) -> Option<&'a str>;
+    /// Returns optional source code snippets attached to this diagnosis.
+    #[cfg(feature = "alloc")]
+    fn code_spans(&self) -> &[gloss::Snippet] { &[] }
 }
 
 impl<T: IDiagnosis + ?Sized> IDiagnosis for &T {
@@ -98,6 +98,9 @@ impl<T: IDiagnosis + ?Sized> IDiagnosis for &T {
     fn help(&self) -> Option<&str> { (**self).help() }
 
     fn url(&self) -> Option<&str> { (**self).url() }
+
+    #[cfg(feature = "alloc")]
+    fn code_spans(&self) -> &[gloss::Snippet] { (**self).code_spans() }
 }
 
 #[cfg(feature = "alloc")]
@@ -117,6 +120,94 @@ impl<T: IDiagnosis + ?Sized> IDiagnosis for alloc::boxed::Box<T> {
     fn help(&self) -> Option<&str> { (**self).help() }
 
     fn url(&self) -> Option<&str> { (**self).url() }
+
+    #[cfg(feature = "alloc")]
+    fn code_spans(&self) -> &[gloss::Snippet] { (**self).code_spans() }
+}
+
+/// Exposes a field as a slice of [`gloss::Snippet`] values.
+#[cfg(feature = "alloc")]
+pub trait IAsSnippets {
+    /// Returns the attached snippets, if any.
+    fn as_snippets(&self) -> &[gloss::Snippet];
+}
+
+#[cfg(feature = "alloc")]
+impl IAsSnippets for gloss::Snippet {
+    fn as_snippets(&self) -> &[gloss::Snippet] { core::slice::from_ref(self) }
+}
+
+#[cfg(feature = "alloc")]
+impl IAsSnippets for Option<gloss::Snippet> {
+    fn as_snippets(&self) -> &[gloss::Snippet] { self.as_slice() }
+}
+
+#[cfg(feature = "alloc")]
+impl IAsSnippets for alloc::boxed::Box<gloss::Snippet> {
+    fn as_snippets(&self) -> &[gloss::Snippet] { core::slice::from_ref(self.as_ref()) }
+}
+
+#[cfg(feature = "alloc")]
+impl IAsSnippets for alloc::vec::Vec<gloss::Snippet> {
+    fn as_snippets(&self) -> &[gloss::Snippet] { self.as_slice() }
+}
+
+#[cfg(feature = "alloc")]
+impl IAsSnippets for [gloss::Snippet] {
+    fn as_snippets(&self) -> &[gloss::Snippet] { self }
+}
+
+#[cfg(feature = "alloc")]
+impl<const N: usize> IAsSnippets for [gloss::Snippet; N] {
+    fn as_snippets(&self) -> &[gloss::Snippet] { self }
+}
+
+/// Converts a span-like value into owned [`gloss::Snippet`] items.
+#[cfg(feature = "alloc")]
+pub trait IIntoSnippets {
+    /// Converts this value into a vector of snippets.
+    fn into_snippets(self) -> alloc::vec::Vec<gloss::Snippet>;
+}
+
+#[cfg(feature = "alloc")]
+impl IIntoSnippets for gloss::Snippet {
+    fn into_snippets(self) -> alloc::vec::Vec<gloss::Snippet> { alloc::vec![self] }
+}
+
+#[cfg(feature = "alloc")]
+impl IIntoSnippets for Option<gloss::Snippet> {
+    fn into_snippets(self) -> alloc::vec::Vec<gloss::Snippet> { self.into_iter().collect() }
+}
+
+#[cfg(feature = "alloc")]
+impl IIntoSnippets for alloc::vec::Vec<gloss::Snippet> {
+    fn into_snippets(self) -> alloc::vec::Vec<gloss::Snippet> { self }
+}
+
+/// Foreign error type that knows how to attach source code spans when converted
+/// into a [`crate::MischiefError`].
+#[cfg(feature = "std")]
+pub trait ISpanError: core::error::Error + Send + Sync + 'static {
+    /// Converts this error into a [`crate::MischiefError`] with attached code
+    /// spans from `source` and optional `origin`.
+    fn into_spanned_diagnosis(
+        self,
+        source: gloss::SourceText,
+        origin: Option<alloc::borrow::Cow<'static, str>>,
+    ) -> crate::MischiefError;
+}
+
+/// Stateless plugin adapter converting a foreign error `E` into a spanned
+/// [`crate::MischiefError`].
+#[cfg(feature = "std")]
+pub trait ISpanPlugin<E> {
+    /// Converts `err` into a [`crate::MischiefError`] with attached code spans
+    /// from `source` and optional `origin`.
+    fn into_spanned_diagnosis(
+        err: E,
+        source: gloss::SourceText,
+        origin: Option<alloc::borrow::Cow<'static, str>>,
+    ) -> crate::MischiefError;
 }
 
 /// Adapts a diagnosis to [`Display`] using its formatted description.

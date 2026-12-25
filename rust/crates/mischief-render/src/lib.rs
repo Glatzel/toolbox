@@ -7,10 +7,18 @@ pub use backtrace::Backtrace;
 extern crate alloc;
 use alloc::format;
 use alloc::string::{String, ToString};
+use alloc::vec::Vec;
 
 use arbor::protocol::{IIndent, Layer, Line};
 use arbor::renders::OwnedRender;
 use arbor::trees::OwnedTree;
+#[cfg(feature = "color")]
+pub use gloss::AnsiTheme;
+use gloss::AnnotationKind;
+pub use gloss::{
+    Decor, IDecor, IHighlighter, ISnippetTheme, NoHighlight, PlainTheme, RenderOptions,
+    SnippetRenderer,
+};
 use mischief_core::{DescriptionDisplay, IDiagnosis, Severity};
 use owo_colors::{OwoColorize, Style};
 
@@ -137,6 +145,24 @@ pub trait ITheme {
 
     /// Returns the style and rendering format for hyperlinks.
     fn hyperlink_style(&self) -> &(Option<Style>, HyperlinkFormat);
+
+    /// Returns the glyph preset used when rendering code snippets.
+    fn snippet_decor(&self) -> Decor {
+        if cfg!(feature = "pretty") {
+            Decor::unicode()
+        } else {
+            Decor::ascii()
+        }
+    }
+
+    /// Returns layout options used when rendering code snippets.
+    fn snippet_options(&self) -> RenderOptions { RenderOptions::default() }
+
+    /// Returns the style used for snippet gutters and line numbers.
+    fn snippet_gutter_style(&self) -> Option<&Style> { None }
+
+    /// Returns the style used for secondary snippet annotations.
+    fn snippet_secondary_style(&self) -> Option<&Style> { None }
 }
 
 /// Default styling implementation for diagnosis output.
@@ -170,6 +196,12 @@ struct MischiefTheme {
 
     /// Style and format used when rendering hyperlinks.
     pub hyperlink_style: (Option<Style>, HyperlinkFormat),
+
+    /// Style applied to snippet gutters and line numbers.
+    pub snippet_gutter_style: Option<Style>,
+
+    /// Style applied to secondary snippet annotations.
+    pub snippet_secondary_style: Option<Style>,
 }
 
 impl Default for MischiefTheme {
@@ -186,6 +218,8 @@ impl Default for MischiefTheme {
                 let severity_warning_style = Some(Style::new().yellow());
                 let severity_error_style = Some(Style::new().red());
                 let help_style = Default::default();
+                let snippet_gutter_style = Some(Style::new().bright_black());
+                let snippet_secondary_style = Some(Style::new().cyan());
             }
             _ => {
                 let default_style = None;
@@ -194,6 +228,8 @@ impl Default for MischiefTheme {
                 let severity_warning_style = None;
                 let severity_error_style = None;
                 let help_style = (None, None);
+                let snippet_gutter_style = None;
+                let snippet_secondary_style = None;
             }
         };
         cfg_select! {
@@ -218,6 +254,8 @@ impl Default for MischiefTheme {
             severity_error_style,
             help_style,
             hyperlink_style,
+            snippet_gutter_style,
+            snippet_secondary_style,
         }
     }
 }
@@ -238,6 +276,67 @@ impl ITheme for MischiefTheme {
     fn help_style(&self) -> &(Option<Style>, Option<Style>) { &self.help_style }
 
     fn hyperlink_style(&self) -> &(Option<Style>, HyperlinkFormat) { &self.hyperlink_style }
+
+    fn snippet_gutter_style(&self) -> Option<&Style> { self.snippet_gutter_style.as_ref() }
+
+    fn snippet_secondary_style(&self) -> Option<&Style> { self.snippet_secondary_style.as_ref() }
+}
+
+struct MischiefSnippetTheme<'a, T: ITheme> {
+    theme: &'a T,
+    severity: Option<Severity>,
+}
+
+impl<T: ITheme> ISnippetTheme for MischiefSnippetTheme<'_, T> {
+    fn fmt_gutter(&self, text: &str, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write_opt_style(text, self.theme.snippet_gutter_style(), f)
+    }
+
+    fn fmt_line_number(&self, text: &str, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write_opt_style(text, self.theme.snippet_gutter_style(), f)
+    }
+
+    fn fmt_origin(&self, text: &str, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write_opt_style(text, self.theme.default_style(), f)
+    }
+
+    fn fmt_source(&self, text: &str, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write_opt_style(text, self.theme.default_style(), f)
+    }
+
+    fn fmt_annotation(
+        &self,
+        kind: AnnotationKind,
+        text: &str,
+        f: &mut fmt::Formatter<'_>,
+    ) -> fmt::Result {
+        let style = match kind {
+            AnnotationKind::Primary => self
+                .theme
+                .severity_style(self.severity.or(Some(Severity::Error))),
+            AnnotationKind::Secondary => self.theme.snippet_secondary_style(),
+            AnnotationKind::Note => self.theme.default_style(),
+            AnnotationKind::Help => self.theme.help_style().1.as_ref(),
+        };
+        write_opt_style(text, style, f)
+    }
+
+    fn fmt_label(
+        &self,
+        kind: AnnotationKind,
+        text: &str,
+        f: &mut fmt::Formatter<'_>,
+    ) -> fmt::Result {
+        self.fmt_annotation(kind, text, f)
+    }
+}
+
+fn write_opt_style(text: &str, style: Option<&Style>, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    if let Some(style) = style {
+        write!(f, "{}", text.style(*style))
+    } else {
+        f.write_str(text)
+    }
 }
 
 /// Rendering context used to format a [`mischief_core::IDiagnosis`] as a
@@ -265,12 +364,7 @@ pub struct RenderBundle<'a, D: ?Sized, I, T> {
 }
 
 impl<D: IDiagnosis + ?Sized, I: IIndent, T: ITheme> RenderBundle<'_, D, I, T> {
-    /// Formats a single diagnosis entry as a styled string.
-    ///
-    /// The output may include severity labels, error codes, hyperlinks,
-    /// descriptions, and optional help messages depending on the
-    /// metadata provided by the diagnosis.
-    pub fn render(&self, diagnosis: &dyn IDiagnosis, theme: &T) -> String {
+    fn render_header(&self, diagnosis: &dyn IDiagnosis, theme: &T) -> String {
         let mut buffer = String::new();
         let severity_color = theme.severity_style(diagnosis.severity());
 
@@ -297,10 +391,27 @@ impl<D: IDiagnosis + ?Sized, I: IIndent, T: ITheme> RenderBundle<'_, D, I, T> {
             theme.description_style(),
         );
 
+        buffer
+    }
+
+    fn render_help(&self, help: &str, theme: &T) -> String {
+        let mut buffer = String::new();
+        let _ = Self::apply_style(&mut buffer, "help: ", theme.help_style().0.as_ref());
+        let _ = Self::apply_style(&mut buffer, help, theme.help_style().1.as_ref());
+        buffer
+    }
+
+    /// Formats a single diagnosis entry as a styled string.
+    ///
+    /// The output may include severity labels, error codes, hyperlinks,
+    /// descriptions, and optional help messages depending on the
+    /// metadata provided by the diagnosis.
+    pub fn render(&self, diagnosis: &dyn IDiagnosis, theme: &T) -> String {
+        let mut buffer = self.render_header(diagnosis, theme);
+
         if let Some(s) = diagnosis.help() {
             let _ = writeln!(buffer);
-            let _ = Self::apply_style(&mut buffer, "help: ", theme.help_style().0.as_ref());
-            let _ = Self::apply_style(&mut buffer, s, theme.help_style().1.as_ref());
+            buffer.push_str(&self.render_help(s, theme));
         }
 
         buffer
@@ -365,20 +476,163 @@ impl<D: IDiagnosis, I: IIndent, T: ITheme> fmt::Display for RenderBundle<'_, D, 
     /// Each diagnosis in the causal chain is converted into a tree
     /// node and rendered using the configured indentation and theme.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let mut tree = OwnedTree::new(self.render(self.diagnosis as &dyn IDiagnosis, &self.theme));
-
-        let mut source = self.diagnosis.source();
-        while let Some(e) = source {
-            tree.push(self.render(e, &self.theme));
-            source = e.source();
+        let mut nodes: Vec<&dyn IDiagnosis> = Vec::new();
+        let mut cur: Option<&dyn IDiagnosis> = Some(self.diagnosis as &dyn IDiagnosis);
+        while let Some(node) = cur {
+            nodes.push(node);
+            cur = node.source();
         }
 
-        let render = OwnedRender::new(&tree, &self.indent);
-        #[cfg(feature = "textwrap")]
-        let render = render.with_width(self.width);
+        let has_spans = nodes.iter().any(|n| !n.code_spans().is_empty());
+        if !has_spans {
+            let mut tree =
+                OwnedTree::new(self.render(self.diagnosis as &dyn IDiagnosis, &self.theme));
 
-        write!(f, "Error: {render}")
+            for node in nodes.into_iter().skip(1) {
+                tree.push(self.render(node, &self.theme));
+            }
+
+            let render = OwnedRender::new(&tree, &self.indent);
+            #[cfg(feature = "textwrap")]
+            let render = render.with_width(self.width);
+
+            return write!(f, "Error: {render}");
+        }
+
+        f.write_str("Error: ")?;
+        let total = nodes.len();
+        for (idx, node) in nodes.iter().enumerate() {
+            let layer = if idx == 0 {
+                Layer::Root
+            } else if idx + 1 == total {
+                Layer::Bottom
+            } else if idx == 1 {
+                Layer::Top
+            } else {
+                Layer::Middle
+            };
+
+            let first_prefix = self.indent.get_indent(layer, Line::First);
+            let other_prefix = self.indent.get_indent(layer, Line::Other);
+            let root_prefix = if idx == 0 {
+                ""
+            } else {
+                // Match `arbor`'s single-level child layout under `Error: `.
+                ""
+            };
+            let _ = root_prefix;
+
+            let header = self.render_header(*node, &self.theme);
+            write_prefixed_prose(
+                f,
+                &header,
+                first_prefix,
+                other_prefix,
+                #[cfg(feature = "textwrap")]
+                self.width,
+            )?;
+
+            #[cfg_attr(not(feature = "textwrap"), allow(unused_mut))]
+            let mut snippet_opts = self.theme.snippet_options();
+            #[cfg(feature = "textwrap")]
+            if self.width > 0 && snippet_opts.max_width == 0 {
+                snippet_opts.max_width = self.width.saturating_sub(4);
+            }
+            let decor = self.theme.snippet_decor();
+            let snippet_theme = MischiefSnippetTheme {
+                theme: &self.theme,
+                severity: node.severity(),
+            };
+
+            for snippet in node.code_spans() {
+                let rendered = SnippetRenderer::new(snippet)
+                    .with_decor(decor)
+                    .with_theme(&snippet_theme)
+                    .with_options(snippet_opts)
+                    .to_string();
+                for line in rendered.lines() {
+                    writeln!(f, "{other_prefix}{line}")?;
+                }
+            }
+
+            if let Some(help) = node.help() {
+                let help_text = self.render_help(help, &self.theme);
+                write_prefixed_prose(
+                    f,
+                    &help_text,
+                    other_prefix,
+                    other_prefix,
+                    #[cfg(feature = "textwrap")]
+                    self.width,
+                )?;
+            }
+        }
+
+        Ok(())
     }
+}
+
+fn write_prefixed_prose(
+    f: &mut fmt::Formatter<'_>,
+    text: &str,
+    first_prefix: &str,
+    other_prefix: &str,
+    #[cfg(feature = "textwrap")] width: usize,
+) -> fmt::Result {
+    if text.is_empty() {
+        return writeln!(f, "{first_prefix}");
+    }
+
+    #[cfg(feature = "textwrap")]
+    let budget = if width > 0 {
+        width.saturating_sub(first_prefix.chars().count().max(other_prefix.chars().count()))
+    } else {
+        0
+    };
+    #[cfg(not(feature = "textwrap"))]
+    let budget = 0usize;
+
+    let mut is_first = true;
+    for raw_line in text.lines() {
+        if budget == 0 || raw_line.chars().count() <= budget {
+            let prefix = if is_first {
+                is_first = false;
+                first_prefix
+            } else {
+                other_prefix
+            };
+            writeln!(f, "{prefix}{raw_line}")?;
+            continue;
+        }
+
+        let mut current = String::new();
+        for word in raw_line.split_whitespace() {
+            let word_len = word.chars().count();
+            let cur_len = current.chars().count();
+            if cur_len > 0 && cur_len + 1 + word_len > budget {
+                let prefix = if is_first {
+                    is_first = false;
+                    first_prefix
+                } else {
+                    other_prefix
+                };
+                writeln!(f, "{prefix}{current}")?;
+                current.clear();
+            }
+            if !current.is_empty() {
+                current.push(' ');
+            }
+            current.push_str(word);
+        }
+        let prefix = if is_first {
+            is_first = false;
+            first_prefix
+        } else {
+            other_prefix
+        };
+        writeln!(f, "{prefix}{current}")?;
+    }
+    Ok(())
 }
 pub fn render_diagnosis<D>(diagnosis: &D, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 where

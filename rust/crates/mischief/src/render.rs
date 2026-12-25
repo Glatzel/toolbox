@@ -1,8 +1,11 @@
+#[cfg(all(feature = "std", feature = "color"))]
+pub use mischief_render::AnsiTheme;
 #[cfg(not(feature = "std"))]
 pub use mischief_core::render_diagnosis;
 #[cfg(all(feature = "std", feature = "backtrace", debug_assertions))]
 pub use mischief_render::render_backtrace;
 #[cfg(feature = "std")]
 pub use mischief_render::{
-    HyperlinkFormat, ITheme, MischiefIndent, RenderBundle, render_diagnosis,
+    Decor, HyperlinkFormat, IDecor, IHighlighter, ISnippetTheme, ITheme, MischiefIndent,
+    NoHighlight, PlainTheme, RenderBundle, RenderOptions, SnippetRenderer, render_diagnosis,
 };

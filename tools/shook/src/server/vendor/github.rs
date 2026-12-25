@@ -66,10 +66,11 @@ impl IRunnerPayload for WebhookPayload {
         verify_signature(body, &config.devop.webhook_secret, headers)?;
 
         clerk::debug!("Parsing webhook JSON payload");
-        let webhook_payload: Self = serde_json::from_str(body).map_err(|e| {
-            clerk::warn!(error = %e, "Failed to parse webhook JSON payload");
-            ShookServerError::SerdeJson(e)
-        })?;
+        let webhook_payload: Self =
+            mischief_serde::json::from_str("webhook.json", body.to_string()).map_err(|report| {
+                clerk::warn!(error = %report, "Failed to parse webhook JSON payload");
+                ShookServerError::from_json_report(report)
+            })?;
 
         clerk::debug!(
             repository = %webhook_payload.repository.name,

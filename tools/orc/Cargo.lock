@@ -320,6 +320,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
 
 [[package]]
+name = "gloss"
+version = "2026.12.0"
+dependencies = [
+ "owo-colors",
+]
+
+[[package]]
 name = "goblin"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -571,6 +578,9 @@ dependencies = [
 [[package]]
 name = "mischief-core"
 version = "2026.12.0"
+dependencies = [
+ "gloss",
+]
 
 [[package]]
 name = "mischief-macros"
@@ -589,6 +599,7 @@ version = "2026.12.0"
 dependencies = [
  "arbor",
  "backtrace",
+ "gloss",
  "mischief-core",
  "owo-colors",
  "terminal_size",

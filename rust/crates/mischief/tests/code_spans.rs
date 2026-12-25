@@ -1,3 +1,4 @@
+#![cfg(feature = "std")]
 use mischief::render::{HyperlinkFormat, ITheme, MischiefIndent, RenderBundle};
 use mischief::{IDiagnosis, MischiefError, Report, Snippet, bail, ensure, mischief};
 

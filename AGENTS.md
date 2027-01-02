@@ -7,6 +7,6 @@
 
 ## Repository Layout
 
-- `rust/` — Rust workspace crates (`arbor`, `clap-style`, `clerk`, `envoy`, `generic-num`, `kioyu`, `mischief*`, `polars-fmt`, `rax*`, `serialport-ext`, `spek`).
+- `rust/` — Rust workspace crates (`arbor`, `clap-style`, `clerk`, `envoy`, `generic-num`, `kioyu`, `mischief*`, `polars-fmt`, `rax`, `serialport-ext`, `spek`).
 - `python/` — Python packages and tests.
 - `tools/` — Standalone tools (`orc`, `shook`, `ttyw`).

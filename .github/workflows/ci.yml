@@ -22,10 +22,8 @@ jobs:
   changed:
     outputs:
       changed-benchmark-rax: ${{ steps.main.outputs.benchmark-rax_any_changed }}
-      changed-benchmark-rax-nmea: ${{ steps.main.outputs.benchmark-rax-nmea_any_changed }}
       changed-benchmark-spek: ${{ steps.main.outputs.benchmark-spek_any_changed }}
       changed-fuzz-rax: ${{ steps.main.outputs.fuzz-rax_any_changed }}
-      changed-fuzz-rax-nmea: ${{ steps.main.outputs.fuzz-rax-nmea_any_changed }}
       changed-python: ${{ steps.main.outputs.python_any_changed }}
       changed-rust: ${{ steps.main.outputs.rust_any_changed }}
       changed-rust-mischief: ${{ steps.main.outputs.rust-mischief_any_changed }}
@@ -45,15 +43,10 @@ jobs:
           files_yaml: |
             benchmark-rax:
               - ./rust/crates/rax/**
-            benchmark-rax-nmea:
-              - ./rust/crates/rax/**
-              - ./rust/crates/rax-nmea/**
             benchmark-spek:
               - ./rust/crates/spek/**
             fuzz-rax:
               - ./fuzz/fuzz-rax/**
-            fuzz-rax-nmea:
-              - ./fuzz/fuzz-rax-nmea/**
             python:
               - ./python/**
               - ./.github/workflows/ci-python.yml
@@ -80,16 +73,12 @@ jobs:
         include:
           - package: rax
             changed: ${{ needs.changed.outputs.changed-benchmark-rax }}
-          - package: rax-nmea
-            changed: ${{ needs.changed.outputs.changed-benchmark-rax-nmea }}
           - package: spek
             changed: ${{ needs.changed.outputs.changed-benchmark-spek }}
     steps:
       - name: Skip unchanged benchmark
         if: ${{ matrix.changed != 'false' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - if: ${{matrix.package =='rax-nmea' && matrix.changed != 'false' }}
-        run: git submodule update --init
 
       - if: ${{ matrix.changed != 'false' }}
         uses: Glatzel/template/.github/actions/rust/setup-rust@68fcd0f9c27b21be4801a516e242213ba5a8e4ac # v2027.1.0
@@ -110,9 +99,6 @@ jobs:
           - name: fuzz-rax
             pwd: ./fuzz/fuzz-rax
             changed: ${{ needs.changed.outputs.changed-fuzz-rax }}
-          - name: fuzz-rax-nmea
-            pwd: ./fuzz/fuzz-rax-nmea
-            changed: ${{ needs.changed.outputs.changed-fuzz-rax-nmea }}
     runs-on: ubuntu-latest
     steps:
       - parallel:
@@ -165,7 +151,7 @@ jobs:
           - -p mischief --no-default-features --features macros,fancy
           - -p clerk --features tracing
         include:
-          - options: -p arbor -p clap-style -p envoy -p kioyu -p polars-fmt -p rax -p rax-nmea -p serialport-ext -p spek --all-features
+          - options: -p arbor -p clap-style -p envoy -p kioyu -p polars-fmt -p rax -p serialport-ext -p spek --all-features
             setup: true
     runs-on: ubuntu-latest
     steps:
@@ -178,7 +164,6 @@ jobs:
       - name: setup
         if: matrix.setup
         run: |
-          git submodule update --init
           if ($IsLinux ) {
               pixi install
               $pkgConfigPath = (Resolve-Path "./.pixi/envs/default/lib/pkgconfig").Path

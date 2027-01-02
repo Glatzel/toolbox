@@ -1,9 +1,0 @@
----
-source: crates/rax-nmea/src/rules/date.rs
-expression: result
----
-Err(
-    RuleError {
-        reason: "Failed to parse day.",
-    },
-)

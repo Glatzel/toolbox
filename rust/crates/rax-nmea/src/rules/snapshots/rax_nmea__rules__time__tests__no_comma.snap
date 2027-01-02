@@ -1,9 +1,0 @@
----
-source: crates/rax-nmea/src/rules/time.rs
-expression: result
----
-Err(
-    RuleError {
-        reason: "Missing time string.",
-    },
-)

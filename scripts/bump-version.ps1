@@ -45,7 +45,3 @@ Set-Location $PSScriptRoot/..
 Set-Location fuzz/fuzz-rax
 cargo update
 Set-Location $PSScriptRoot/..
-
-Set-Location fuzz/fuzz-rax-nmea
-cargo update
-Set-Location $PSScriptRoot/..

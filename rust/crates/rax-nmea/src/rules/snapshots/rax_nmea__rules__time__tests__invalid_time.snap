@@ -1,9 +1,0 @@
----
-source: crates/rax-nmea/src/rules/time.rs
-expression: result
----
-Err(
-    RuleError {
-        reason: "Failed to parse time field: parameter 'second' is not in the required range of 0..=59",
-    },
-)

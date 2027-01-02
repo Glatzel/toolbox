@@ -5,11 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2026.12.1] - 2026-12-25
+## [2026.12.1] - 2027-01-02
 
 ### Added
 
 - **(mischief)** Add gloss code span crate and mischief-serde plugins by @Glatzel in [#975](https://github.com/Glatzel/toolbox/pull/975)
+- **(ttyw)** Add dufs-style file server and enforce .worktree policy by @Glatzel in [#983](https://github.com/Glatzel/toolbox/pull/983)
+
+### Fixed
+
+- **(gloss)** Support targets without atomic pointer operations by @Glatzel in [#993](https://github.com/Glatzel/toolbox/pull/993)
 
 ## [2026.12.0] - 2026-12-03
 

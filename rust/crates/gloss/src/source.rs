@@ -1,5 +1,7 @@
 use alloc::borrow::Cow;
+use alloc::boxed::Box;
 use alloc::string::String;
+#[cfg(target_has_atomic = "ptr")]
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::ops::Deref;
@@ -12,7 +14,12 @@ pub enum SourceText {
     /// Static string literal stored without heap allocation.
     Static(&'static str),
     /// Reference-counted owned source text shared across multiple snippets.
+    #[cfg(target_has_atomic = "ptr")]
     Shared(Arc<str>),
+    /// Heap-allocated owned source text for targets without atomic pointer
+    /// support.
+    #[cfg(not(target_has_atomic = "ptr"))]
+    Owned(Box<str>),
 }
 
 impl SourceText {
@@ -20,7 +27,10 @@ impl SourceText {
     pub fn as_str(&self) -> &str {
         match self {
             Self::Static(s) => s,
+            #[cfg(target_has_atomic = "ptr")]
             Self::Shared(s) => s,
+            #[cfg(not(target_has_atomic = "ptr"))]
+            Self::Owned(s) => s,
         }
     }
 }
@@ -40,9 +50,32 @@ impl From<&'static str> for SourceText {
 }
 
 impl From<String> for SourceText {
-    fn from(value: String) -> Self { Self::Shared(Arc::from(value)) }
+    fn from(value: String) -> Self {
+        #[cfg(target_has_atomic = "ptr")]
+        {
+            Self::Shared(Arc::from(value))
+        }
+        #[cfg(not(target_has_atomic = "ptr"))]
+        {
+            Self::Owned(value.into_boxed_str())
+        }
+    }
 }
 
+impl From<Box<str>> for SourceText {
+    fn from(value: Box<str>) -> Self {
+        #[cfg(target_has_atomic = "ptr")]
+        {
+            Self::Shared(Arc::from(value))
+        }
+        #[cfg(not(target_has_atomic = "ptr"))]
+        {
+            Self::Owned(value)
+        }
+    }
+}
+
+#[cfg(target_has_atomic = "ptr")]
 impl From<Arc<str>> for SourceText {
     fn from(value: Arc<str>) -> Self { Self::Shared(value) }
 }
@@ -51,7 +84,7 @@ impl From<Cow<'static, str>> for SourceText {
     fn from(value: Cow<'static, str>) -> Self {
         match value {
             Cow::Borrowed(s) => Self::Static(s),
-            Cow::Owned(s) => Self::Shared(Arc::from(s)),
+            Cow::Owned(s) => Self::from(s),
         }
     }
 }
@@ -147,3 +180,9 @@ impl Snippet {
     /// Returns the annotations attached to this snippet.
     pub fn annotations(&self) -> &[Annotation] { &self.annotations }
 }
+
+const _: () = {
+    const fn assert_send_sync<T: Send + Sync + 'static>() {}
+    assert_send_sync::<SourceText>();
+    assert_send_sync::<Snippet>();
+};
